@@ -1,7 +1,7 @@
 # CI: the Linux job runs scripts/ci (lints, every Model target built and
 # tested; Package.swift declares the UI targets on macOS only). It is the one
 # gate for dev until a solid beta (captain, 2026-10-16): only compile and Model
-# tests block. The macOS job is report-only: it builds everything on macOS 26,
+# tests block. The macOS job is report-only: it builds everything with Xcode 27,
 # runs the snapshots (`snapshots` artifact), bundles the five release apps
 # (`app-builds`, a tarball so the executables keep their +x bit), runs the UI
 # journeys with the app audit (`ui-screens`, contact-sheet.html inside), and
@@ -120,11 +120,11 @@ jobs:
   mac-build:
     name: macOS build
     if: ${{ inputs.build_only }}
-    runs-on: macos-26
+    runs-on: ${{ vars.MACOS_RUNNER || 'xcode-27' }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - run: sudo xcode-select -s /Applications/Xcode_26.6.app
+      - run: xcodebuild -version
       # NAMES: the apps' target prefixes (Photo Design), empty for a full build.
       - name: Pick the apps
         env:
@@ -169,7 +169,11 @@ jobs:
   macos:
     name: ${{ inputs.app && format('macOS ({0})', inputs.app) || 'macOS' }}
     if: ${{ !inputs.build_only && !inputs.linux_only }}
-    runs-on: macos-26
+    # One label for both macOS jobs: the MACOS_RUNNER repo variable when set (a
+    # self-hosted Mac later), else GitHub's xcode-27 image. Its only Xcode is
+    # 27, the Xcode the team's Macs run, so there is nothing to pin with
+    # xcode-select; pin one again if the runner gains a second Xcode.
+    runs-on: ${{ vars.MACOS_RUNNER || 'xcode-27' }}
     # scripts/ci alone takes about 20 min under load and the five apps' UI
     # journeys about 30 more; 45 cut ui-test off mid-run (dev run 38792928305).
     timeout-minutes: 90
@@ -188,9 +192,7 @@ jobs:
       APP: ${{ inputs.app }}
     steps:
       - uses: actions/checkout@v4
-      # Pin Xcode: the image's default moves. 26.6 ships the macOS 26.5 SDK.
-      - run: sudo xcode-select -s /Applications/Xcode_26.6.app
-      - run: swift --version
+      - run: xcodebuild -version && swift --version
       # scripts/ci with a memory sample every 20 s into memory.log: the time,
       # vm_stat's page counts, the system-wide free percentage and the five
       # largest processes by resident memory. The Crash reports step prints
