@@ -43,6 +43,17 @@ import Testing
         #expect(Self.shown(c) == ["coast.png", "kyoto.png", "lisbon.png", "porto.png"])
     }
 
+    /// The sidebar highlights only the folder's row, so the grid shows that whole folder, not its overlap with the
+    /// collection the arrows or a click passed through on the way (an empty grid under Favorites before).
+    @Test func aFolderShowsAllItsPhotosWhateverCollectionCameBefore() {
+        var c = LibraryFoldersTests.catalog(LibraryFoldersTests.trips)
+        c.selectSidebarRow("favorites")
+        c.selectSidebarRow(Self.year)
+        #expect(Self.shown(c) == ["lisbon.png", "porto.png"])
+        #expect(c.selectedCollectionID == "all")
+        #expect(c.sidebarSelection == Self.year)
+    }
+
     @Test func aCollectionsClickDropsTheFolderRule() {
         var c = LibraryFoldersTests.catalog(LibraryFoldersTests.trips)
         c.selectSidebarRow(Self.year)

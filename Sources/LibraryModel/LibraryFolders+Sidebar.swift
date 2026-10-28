@@ -1,6 +1,6 @@
 // LibraryFolders+Sidebar.swift (folders FO-6): the FOLDERS rows' click and context menu, on the catalog. A row's
 // click runs view.show-folder's body on its folder (with its subfolders' photos, unless that folder is shown
-// without them already) and selects the row; Include Subfolders shows the row's folder with them turned the other
+// without them already) over All Photos, since the sidebar then highlights only that row, and selects it; Include Subfolders shows the row's folder with them turned the other
 // way; any other row's click drops the folder rule and selects that collection. An id no folder has does nothing.
 // A click builds the tree once (`folderPath`): the path it finds is applied without a second lookup. Linux-safe.
 extension LibraryCatalog {
@@ -33,6 +33,10 @@ extension LibraryCatalog {
     public mutating func selectSidebarRow(_ id: String) {
         if LibraryFolders.isRowID(id) {
             guard let path = folderPath(forRow: id) else { return }
+            if selectedCollectionID != "all" {
+                selectedCollectionID = "all"
+                selection = []
+            }
             applyFolder(path, subfolders: folderIncludesSubfolders(row: id))
             return
         }
