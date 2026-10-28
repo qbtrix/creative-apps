@@ -143,7 +143,7 @@ struct CLIArgsTests {
     @Test
     func exportOptionsFailingTheSchemaAre65WithIssues() {
         let run = Self.afterglow(["fake", "export", "a.fake", "--format", "jpeg", "--out", "a.jpg", "--json", #"{"quality":10}"#])
-        Self.expectFailure(run, 65, "data", naming: "/quality")
+        Self.expectFailure(run, 65, "data", naming: "The quality has to be at most 1.")
         guard case .object(let error)? = run.reply?["error"], case .array(let issues)? = error["issues"] else {
             Issue.record("no issues in \(run.io.stdout)"); return
         }
