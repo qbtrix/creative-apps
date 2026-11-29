@@ -11,7 +11,8 @@
 // the lane's own key drag takes; a drag scrubs through TimelineScrubSender, which
 // the ruler's drag uses too and which calls onScrub only when the frame
 // changes (#1297) and, under a probe host, records each step as a
-// `ruler-scrub` sample, so a sweep that starts on the pill is timed too. With a work area, the lanes before its first tick and
+// `ruler-scrub` sample, so a sweep that starts on the pill is timed too. The pill labels itself with its text and,
+// like the ruler, takes activation clicks under `timelineTakesActivationClicks`. With a work area, the lanes before its first tick and
 // after its last are dimmed to 60 % here (laneBed at 40 % over them,
 // TimelinePlayheadGrab.dims), so no lane redraws when it moves. Equatable
 // without its closure, so the strip skips it unless the playhead, the
@@ -36,6 +37,7 @@ struct TimelinePlayhead: View, BodyCounted {
     @State private var sender = TimelineScrubSender()
 
     @Environment(\.canvasProbe) private var probe
+    @Environment(\.timelineTakesActivationClicks) private var takesActivationClicks
     #if DEBUG
     @Environment(\.bodyTally) private var bodyTally
     #endif
@@ -59,6 +61,9 @@ struct TimelinePlayhead: View, BodyCounted {
                     // A view background, not a color one, so it keeps to the safe area (#1034).
                     .background(alignment: .center) { Capsule().fill(SuiteColor.accentFill) }
                     .offset(x: pill.minX, y: pill.minY)
+                    // Its own label, so XCUITest and a hosted test read the frame (they read a SwiftUI value as empty, #262).
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(Text(verbatim: label))
                     .accessibilityIdentifier("suite.timeline.playhead")
             }
             .contentShape(TimelinePlayheadGrab.shape(
@@ -67,6 +72,7 @@ struct TimelinePlayhead: View, BodyCounted {
                 let frame = mapping.frame(atX: Double(drag.location.x + scroll.x - timelineInset))
                 sender.scrub(frame, from: playhead, to: onScrub, probe: probe)
             }.onEnded { _ in sender.end() })
+            .allowsWindowActivationEvents(takesActivationClicks ? true : nil)
         }
     }
 
