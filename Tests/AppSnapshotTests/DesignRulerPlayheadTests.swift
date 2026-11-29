@@ -45,6 +45,9 @@ import Testing
         #expect((58...62).contains(shown()), "the pill reads frame \(shown()) after the drag to 60")
     }
 
+    /// Timing gates on a release build only.
+    static let timed = !_isDebugAssertConfiguration()
+
     /// The p95 in milliseconds of `samples` on `series`; nil without one.
     static func p95(_ samples: [ProbeSample], _ series: String) -> Double? {
         let spans = samples.filter { $0.series == series }.map { ($0.shownAt - $0.eventTime) * 1000 }.sorted()
@@ -82,7 +85,7 @@ import Testing
         #expect(samples.allSatisfy { $0.shownAt >= $0.eventTime }, "a work sample ended before its event")
         let scrubP95 = Self.p95(samples, scrub), moveP95 = Self.p95(samples, move)
         print("UPDATE-WORK ruler-scrub p95 \(scrubP95 ?? -1) ms over \(count(scrub)), canvas-drag p95 \(moveP95 ?? -1) ms over \(count(move))")
-        guard !_isDebugAssertConfiguration() else { return }  // timing gates on a release build only
+        guard Self.timed else { return }
         #expect((scrubP95 ?? .infinity) <= 8, "ruler-scrub.work p95 \(scrubP95 ?? -1) ms over 8 ms")
         #expect((moveP95 ?? .infinity) <= 8, "canvas-drag.work p95 \(moveP95 ?? -1) ms over 8 ms")
     }
