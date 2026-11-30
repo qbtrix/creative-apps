@@ -67,8 +67,9 @@ public struct LibraryCatalog: Sendable, Equatable {
         get { pickedIDs }
         set { picks.replace(order.filter(newValue.contains) + newValue.subtracting(order).sorted()) }
     }
-    public internal(set) var mode = LibraryMode.grid
-    public internal(set) var focusedItemID: String?  // the loupe's photo
+    /// Leaving the loupe or moving its photo drops the last cull's confirmation.
+    public internal(set) var mode = LibraryMode.grid { didSet { cullConfirmation = nil } }
+    public internal(set) var focusedItemID: String? { didSet { cullConfirmation = nil } }  // the loupe's photo
 
     public internal(set) var services: LibraryServices  // left out of ==
     public internal(set) var history = CatalogHistory()
@@ -106,6 +107,7 @@ public struct LibraryCatalog: Sendable, Equatable {
     public internal(set) var saveError: String?
     public internal(set) var showsTestValues = false  // -LibraryTestValues
     public internal(set) var cullError: String?  // a refused cull change
+    public internal(set) var cullConfirmation: CullConfirmation?  // the loupe's last cull (LibraryCulling.swift)
     public internal(set) var fileRequests: [LibraryFileRequest] = []  // file-flow work for the window
     var handedOff: [String] = []  // hand-off photos waiting for the launch read (importHandedOff)
     /// The filter bar's rules outside a smart collection (LibraryFilter.swift).
@@ -134,7 +136,8 @@ public struct LibraryCatalog: Sendable, Equatable {
         let work = lhs.importState == rhs.importState && lhs.importNotice == rhs.importNotice
             && lhs.failuresShownFor == rhs.failuresShownFor
             && lhs.thumbnailCache == rhs.thumbnailCache && lhs.autoAdvance == rhs.autoAdvance
-            && lhs.cullError == rhs.cullError && lhs.exportRun == rhs.exportRun
+            && lhs.cullError == rhs.cullError && lhs.cullConfirmation == rhs.cullConfirmation
+            && lhs.exportRun == rhs.exportRun
             && lhs.exportFinished == rhs.exportFinished && lhs.fileRequests == rhs.fileRequests
         let loupe = lhs.loupeZoom == rhs.loupeZoom && lhs.loupeRender == rhs.loupeRender
             && lhs.loupeRenderToken == rhs.loupeRenderToken && lhs.loupeShownToken == rhs.loupeShownToken

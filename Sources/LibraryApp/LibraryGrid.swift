@@ -69,6 +69,15 @@ struct LibraryGrid: View {
     }
 }
 
+extension ThumbnailBadges {
+    /// A photo's stars, flag and color label, dimmed for a reject: the grid cell's and the loupe's marks.
+    init(photo: PhotoItem) {
+        self.init(
+            rating: photo.rating, isFlagged: photo.isFlagged,
+            colorLabel: photo.label.map { (name: $0.rawValue, color: $0.color) }, dimmed: photo.flag == .reject)
+    }
+}
+
 extension ThumbnailItem where ID == String {
     /// A grid cell for a photo: its thumbnail (nil draws the placeholder fill),
     /// file name, and rating, flag and label badges, dimmed for a reject and
@@ -77,10 +86,7 @@ extension ThumbnailItem where ID == String {
     init(photo: PhotoItem, thumbnail: DisplayImage? = nil, value: String? = nil) {
         self.init(
             id: photo.id, image: thumbnail.map(Image.init(display:)), caption: photo.name,
-            badges: ThumbnailBadges(
-                rating: photo.rating, isFlagged: photo.isFlagged,
-                colorLabel: photo.label.map { (name: $0.rawValue, color: $0.color) },
-                dimmed: photo.flag == .reject),
+            badges: ThumbnailBadges(photo: photo),
             accessibilityValue: value, help: Self.help(photo: photo),
             isUnreadable: photo.availability != .available)
     }

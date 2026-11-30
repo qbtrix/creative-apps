@@ -12,8 +12,8 @@
 // sets in the environment. `onVisibleChange` reports the cells on
 // screen so the app can load only those thumbnails. Images aspect-fit inside
 // the cell; a reject is dimmed with a badge and an unreadable file shows a
-// warning mark. Columns hold at least `cellSize.width` plus padding, and the
-// cells stretch to fill the row with their images a fixed 8 pt
+// warning mark; the cull marks are `ThumbnailBadgeRow`, which a viewer
+// reuses. Columns hold at least `cellSize.width` plus padding, and the cells stretch to fill the row with their images a fixed 8 pt
 // (`SuiteSpacing.s`) apart, keeping `cellSize`'s aspect; adjacent selection
 // fills touch; `showsCaptions: false` drops the file name under each
 // image (the cell still reads it). With several selected, `active` names the
@@ -350,26 +350,41 @@ private struct ThumbnailCell<ID: Hashable>: View {
     @ViewBuilder private var badges: some View {
         let marks = item.badges
         if marks.rating > 0 || marks.isFlagged || marks.colorLabel != nil || marks.dimmed {
-            HStack(spacing: SuiteSpacing.xxs) {
-                if marks.rating > 0 {
-                    HStack(spacing: 0) {
-                        ForEach(0..<marks.rating, id: \.self) { _ in Image(systemName: "star.fill") }
-                    }
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(Text(verbatim: marks.rating == 1 ? "1 star" : "\(marks.rating) stars"))
+            ThumbnailBadgeRow(badges: marks)
+                .font(SuiteFont.caption)
+                .imageScale(.small)
+                .padding(.horizontal, SuiteSpacing.xs)
+                .padding(.vertical, SuiteSpacing.xxs)
+                .background(SuiteColor.surface.opacity(0.9), in: Capsule())
+                .padding(SuiteSpacing.xs)
+        }
+    }
+}
+
+/// A photo's cull marks as symbols: its stars, the Rejected or Picked mark and
+/// its color label, each with its spoken name. A thumbnail cell draws it on a
+/// capsule; a viewer (Library's loupe) beside the photo's name. The caller sets
+/// the font and image scale; empty badges draw nothing.
+public struct ThumbnailBadgeRow: View {
+    public let badges: ThumbnailBadges
+
+    public init(badges: ThumbnailBadges) { self.badges = badges }
+
+    public var body: some View {
+        let marks = badges
+        HStack(spacing: SuiteSpacing.xxs) {
+            if marks.rating > 0 {
+                HStack(spacing: 0) {
+                    ForEach(0..<marks.rating, id: \.self) { _ in Image(systemName: "star.fill") }
                 }
-                if marks.dimmed { Image(systemName: "xmark.circle.fill").accessibilityLabel("Rejected") }
-                if marks.isFlagged { Image(systemName: "flag.fill").accessibilityLabel("Picked") }
-                if let label = marks.colorLabel {
-                    Image(systemName: "circle.fill").foregroundStyle(label.color).accessibilityLabel(label.name)
-                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Text(verbatim: marks.rating == 1 ? "1 star" : "\(marks.rating) stars"))
             }
-            .font(SuiteFont.caption)
-            .imageScale(.small)
-            .padding(.horizontal, SuiteSpacing.xs)
-            .padding(.vertical, SuiteSpacing.xxs)
-            .background(SuiteColor.surface.opacity(0.9), in: Capsule())
-            .padding(SuiteSpacing.xs)
+            if marks.dimmed { Image(systemName: "xmark.circle.fill").accessibilityLabel("Rejected") }
+            if marks.isFlagged { Image(systemName: "flag.fill").accessibilityLabel("Picked") }
+            if let label = marks.colorLabel {
+                Image(systemName: "circle.fill").foregroundStyle(label.color).accessibilityLabel(label.name)
+            }
         }
     }
 }
