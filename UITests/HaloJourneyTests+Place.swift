@@ -72,9 +72,12 @@ final class HaloPlaceJourneyTests: XCTestCase {
         halo.shot("place-rendered")
 
         halo.choose(menu: ["Layer", "New", "Solid"]) // 5.
-        let fill = halo.element("halo.inspector.place.fill")
+        // The checkbox itself: its label carries the same id, and a label's value is never 1, so a click there
+        // flipped a Fill already on from the last run (the preference persists) off again.
+        let fill = halo.app.checkBoxes["halo.inspector.place.fill"]
         XCTAssert(fill.waitForExistence(timeout: 5), "IMAGE has no Fill checkbox")
         if (fill.value as? Int) != 1 { fill.click() }
+        XCTAssert(waitFor { (fill.value as? Int) == 1 }, "Fill didn't turn on")
         place(photo, halo)
         expectFile("photo-1200x800.jpg · JPEG · 1200 × 800 px", halo)
         halo.shot("place-filled")
