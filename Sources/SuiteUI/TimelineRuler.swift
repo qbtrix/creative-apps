@@ -11,11 +11,18 @@
 // playhead reports a `ruler-scrub` sample through the canvas probe, as a drag
 // on the playhead's pill does (TimelineScrubSender.scrub), so the real-app
 // perf journey reads its step latency wherever the sweep starts. A snapshot offers the marks the strip's width (#219).
-// TL-18: labels read in the host's unit, spaced from the widest label
+// A hosted test turns on `timelineTakesActivationClicks` so a drag in a window
+// that never becomes key still scrubs. TL-18: labels read in the host's unit, spaced from the widest label
 // (TimelineRulerLabels); the work area is a bar on the lower 6 pt with two
 // 16 pt handles (TimelineWorkAreaBar, laid over the playhead by the strip).
 import SuiteKernel
 import SwiftUI
+
+extension EnvironmentValues {
+    /// Whether a ruler drag acts on the click that activates its window. Off in the app; a hosted test
+    /// whose window never becomes key turns it on so its mouse events scrub.
+    @Entry var timelineTakesActivationClicks = false
+}
 
 struct TimelineRuler: View, BodyCounted {
     let mapping: FrameMapping
@@ -31,6 +38,7 @@ struct TimelineRuler: View, BodyCounted {
     @Environment(\.suiteSnapshotRendering) private var snapshot
     @State private var sender = TimelineScrubSender()
     @Environment(\.canvasProbe) private var probe
+    @Environment(\.timelineTakesActivationClicks) private var takesActivationClicks
 
     /// The probe series a ruler scrub step records under.
     static let scrubSeries = "ruler-scrub"
@@ -51,6 +59,7 @@ struct TimelineRuler: View, BodyCounted {
             let frame = mapping.frame(atX: Double(drag.location.x - timelineInset) + scrollX)
             sender.scrub(frame, from: playhead, to: onScrub, probe: probe)
         }.onEnded { _ in sender.end() })
+        .allowsWindowActivationEvents(takesActivationClicks ? true : nil)
         .accessibilityElement()
         .accessibilityLabel("Frame Ruler")
         .accessibilityValue("Frame \(mapping.clamp(playhead))")

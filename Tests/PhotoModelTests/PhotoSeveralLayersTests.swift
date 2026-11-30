@@ -184,9 +184,9 @@ private func layer(_ workspace: PhotoWorkspace, _ id: PhotoLayer.ID) -> PhotoLay
     }
 
     /// Packet budget row (stress gate): one Move step with 100 layers picked,
-    /// <= 8 ms on Linux. Kept out of the merge gate until the supervisor lists
-    /// it in Tests/perf-suites.txt.
-    @Test(.disabled("perf: waits on a Tests/perf-suites.txt line")) func moveHundredInBudget() throws {
+    /// <= 8 ms on Linux. Tests/perf-suites.txt keeps it off the merge gate; the
+    /// perf nightly runs it.
+    @Test func moveHundredInBudget() throws {
         var workspace = try whiteImage(8, 8)
         for _ in 0..<99 { workspace.addLayer() }
         workspace.selectAllLayers()

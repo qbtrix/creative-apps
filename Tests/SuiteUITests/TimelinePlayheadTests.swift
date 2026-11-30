@@ -53,14 +53,19 @@ import Testing
         #expect(sent == [31, 32])
     }
 
-    /// The real-app sweep starts on the pill at frame 0 (#6373): its steps must reach the probe as the ruler's do.
-    @Test func aScrubRecordsOneRulerScrubSamplePerSentFrame() async {
+    /// The real-app sweep starts on the pill at frame 0 (#6373): its steps must reach the probe as the ruler's do,
+    /// each with its own work (UpdateWork), the number the journey gates, which ends no earlier than its event.
+    @Test func aScrubRecordsOneRulerScrubSamplePerSentFrame() async throws {
         let sender = TimelineScrubSender()
-        var series: [String] = []
-        let probe = CanvasProbe { series.append($0.series) }
+        var samples: [ProbeSample] = []
+        let probe = CanvasProbe { samples.append($0) }
         for frame in [0, 1, 1, 2] { sender.scrub(frame, from: 0, to: { _ in }, probe: probe) }
-        for _ in 0..<100 where series.count < 2 { await Task.yield() }
-        #expect(series == [TimelineRuler.scrubSeries, TimelineRuler.scrubSeries])
+        for _ in 0..<200 where samples.count < 4 { try await Task.sleep(for: .milliseconds(5)) }
+        let work = UpdateWork.series(TimelineRuler.scrubSeries)
+        #expect(samples.filter { $0.series == TimelineRuler.scrubSeries }.count == 2)
+        #expect(samples.filter { $0.series == work }.count == 2)
+        #expect(samples.count == 4)
+        #expect(samples.allSatisfy { $0.shownAt >= $0.eventTime })
     }
 
     @Test func thePillReadsThirtyAtThirty() {
