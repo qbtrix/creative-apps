@@ -22,6 +22,7 @@ import AppKit
 import CoreText
 import DesignModel
 import SuiteKernel
+import SuiteModel
 import SuiteShell
 import SuiteUI
 import SwiftUI
