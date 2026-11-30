@@ -8,8 +8,8 @@
 // window bodies and one second of 120 Hz playback (HaloWindowPlaybackTests'
 // fake link) at 24 + 6. Each also checks the probe got its series: the drag's
 // `viewer-drag` samples and `preview-before-mouse-up` mark, playback's
-// `playback` frames. `bodies` gates the counts (CL-9); `timing` stays
-// report-only until the supervisor lists it in Tests/perf-suites.txt. Nested
+// `playback` frames. `bodies` gates the counts (CL-9); `timing` is in
+// Tests/perf-suites.txt: the perf nightly runs it, never the merge gate. Nested
 // in BodyCountSuites, as every suite that reads a body counter is. macOS only.
 #if canImport(AppKit)
 import AppKit
@@ -44,7 +44,7 @@ extension BodyCountSuites {
             #endif
         }
 
-        @Test(.timeLimit(.minutes(6)), .disabled("report-only: waits on the supervisor listing it in Tests/perf-suites.txt"))
+        @Test(.timeLimit(.minutes(6)))
         func timing() async throws {
             #if DEBUG
             let (drag, _) = try await Self.drag()

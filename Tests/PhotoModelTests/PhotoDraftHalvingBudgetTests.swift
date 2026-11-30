@@ -2,8 +2,8 @@
 // halving of a 24 MP layer (`PhotoWorkspace.halvedAcrossCores`, PhotoRenderRoute.swift). The drag frame that
 // first needs a level waits on it, under the draft cache's lock, so it is the frame's hitch (#6206). An optimized
 // build (`swift build -c release --target PhotoModelTests -Xswiftc -enable-testing`) times 20 runs and gates the
-// p95; a debug build runs it twice and checks only the size. It reads the wall clock, so it stays disabled until
-// Tests/perf-suites.txt lists it (perf-nightly runs it, never CI). Runs on Linux and macOS.
+// p95; a debug build runs it twice and checks only the size. It reads the wall clock, so
+// Tests/perf-suites.txt keeps it off CI and the perf nightly runs it. Runs on Linux and macOS.
 import CoreRaster
 import Testing
 
@@ -14,7 +14,7 @@ import Testing
     /// against 1.5 s for CoreRaster's one-core call. The GPU halving that would take it under a frame is core#837.
     static let budget = 400.0
 
-    @Test(.disabled("reads the wall clock: waits on a Tests/perf-suites.txt line (#6410)"))
+    @Test
     func a24MegapixelHalvingFitsItsBudget() throws {
         let source = try PixelBuffer(width: 6000, height: 4000, fill: RGBA(r: 0.2, g: 0.4, b: 0.6, a: 1))
         let optimized = !_isDebugAssertConfiguration()

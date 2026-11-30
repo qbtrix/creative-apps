@@ -7,8 +7,8 @@
 // texture target in an optimized build (`swift test -c release -Xswiftc -DDEBUG -Xswiftc -enable-testing`): it
 // fails over the 16 ms hard budget and reports the 8 ms target (p50 about 8.8 ms, p95 9 to 14 ms at load 6 to 10).
 // Each region copies its cached base with the dispatcher's no-wait GPU `copied` (qbtrix/creative-core#834); an
-// identity tone pass there waited on the GPU per region (p95 19 ms). It reads the wall clock, so it stays disabled
-// until Tests/perf-suites.txt lists it (#6380). macOS only, skipped without a GPU.
+// identity tone pass there waited on the GPU per region (p95 19 ms). It reads the wall clock, so
+// Tests/perf-suites.txt keeps it off the merge gate and the perf nightly runs it. macOS only, skipped without a GPU.
 import CoreRaster
 import CoreRender
 import CoreRenderMetal
@@ -153,8 +153,7 @@ import Testing
     static let budget = 16.0
 
     /// One display frame: a 24 MP blended (or blended, masked) layer's rotate frame on the app's texture target.
-    @Test(.disabled("reads the wall clock: waits on a Tests/perf-suites.txt line (#6380)"),
-          .enabled(if: device != nil), .serialized, .timeLimit(.minutes(5)), arguments: [Blend.onTheLayer, .masked])
+    @Test(.enabled(if: device != nil), .serialized, .timeLimit(.minutes(5)), arguments: [Blend.onTheLayer, .masked])
     func blendedDragOn24Megapixels(_ blend: Blend) async throws {
         let metal = try MetalBackend(device: #require(Self.device), cacheURL: nil)
         var workspace = try Self.draft(blend, width: 6000, height: 4000)
