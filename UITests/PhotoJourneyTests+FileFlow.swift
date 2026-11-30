@@ -72,7 +72,10 @@ final class PhotoFileFlowJourneyTests: XCTestCase {
         let toHalo = NSPredicate(format: "label == %@", "Open in Halo")
         XCTAssertEqual(XCTWaiter.wait(for: [expectation(for: toHalo, evaluatedWith: mark)], timeout: 5), .completed,
                        "dropping Intro.halo didn't say it opens in Halo")
-        photo.shot("drop-hand-off")
+        // Not audited: Halo is already launching, and its window can cover Photo's on screen, so the audit would
+        // read Halo's pixels at Photo's controls (contrast 1.00:1 on blank text). drop-placed and drop-undone
+        // audit this same window.
+        photo.shot("drop-hand-off", element: photo.app.windows.firstMatch, audit: false)
         let halo = XCUIApplication(bundleIdentifier: "org.creativesuite.halo")
         XCTAssert(halo.wait(for: .runningForeground, timeout: 30), "Halo didn't open Intro.halo")
         halo.terminate()

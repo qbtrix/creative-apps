@@ -59,7 +59,7 @@ extension PhotoDocumentsBudgetTests {
     }
 
     /// A noisy diagonal gradient PNG, as dense as a camera picture, from a fixed seed.
-    private func noisyPNG(_ width: Int, _ height: Int) throws -> Data {
+    func noisyPNG(_ width: Int, _ height: Int) throws -> Data {
         var rgba = [UInt8](repeating: 255, count: width * height * 4), seed: UInt32 = 0x2545_F491
         for y in 0..<height {
             for x in 0..<width {
