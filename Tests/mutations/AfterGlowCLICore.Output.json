@@ -16,8 +16,15 @@
   {
     "label": "pathLeaks: an export option's message lists its schema paths again, not sentences (#5834)",
     "file": "Sources/AfterGlowCLICore/Output.swift",
-    "find": "let message = id == \"export\" ? issues.map(SuiteExportOptions.plain).joined(separator: \" \")",
-    "replace": "let message = id == \"nothing\" ? issues.map(SuiteExportOptions.plain).joined(separator: \" \")",
+    "find": "let message = id == \"export\" ? sentences.joined(separator: \" \")",
+    "replace": "let message = id == \"nothing\" ? sentences.joined(separator: \" \")",
+    "tests": "CLIExportRefusalTests"
+  },
+  {
+    "label": "repeatedSentence: two issues saying the same thing read twice (#5834)",
+    "file": "Sources/AfterGlowCLICore/Output.swift",
+    "find": "if !$0.contains($1) { $0.append($1) }",
+    "replace": "$0.append($1)",
     "tests": "CLIExportRefusalTests"
   }
 ]

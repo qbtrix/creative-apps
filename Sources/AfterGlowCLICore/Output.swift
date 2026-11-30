@@ -47,7 +47,8 @@ extension Refusal {
         case .malformedParams(let id, let issues):
             let found = issues.map { "\($0.path.isEmpty ? "/" : $0.path) \($0.message)" }.joined(separator: "; ")
             // An export option is a person's choice, so its message is words; `issues` keeps the paths for scripts.
-            let message = id == "export" ? issues.map(SuiteExportOptions.plain).joined(separator: " ")
+            let sentences = issues.map(SuiteExportOptions.plain).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
+            let message = id == "export" ? sentences.joined(separator: " ")
                 : "\(id) params don't match its schema: \(found)"
             self.init(code: CLI.Exit.data, kind: "data", message: message, issues: issues)
         case .unavailable(_, let why): self.init(code: CLI.Exit.unavailable, kind: "unavailable", message: why)

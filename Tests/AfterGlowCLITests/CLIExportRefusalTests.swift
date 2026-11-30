@@ -38,7 +38,7 @@ struct CLIExportRefusalTests {
 
     @Test func aZeroSideSaysSoInWords() throws {
         let (_, _, message) = try Self.export(#"{"size":{"pixels":[0,0]}}"#)
-        #expect(message.contains("at least 1"))
+        #expect(message == "Each side in pixels has to be at least 1.")
         #expect(!message.contains("expected"))
     }
 }
