@@ -1,0 +1,23 @@
+[
+  {
+    "label": "detailUnderSymbol: the detail lines align to the row's leading edge, under the kind's symbol",
+    "file": "Sources/SuiteUI/InlineNotice.swift",
+    "find": "Image(systemName: systemImage).hidden().accessibilityHidden(true)",
+    "replace": "EmptyView()",
+    "tests": "InlineNoticeTests"
+  },
+  {
+    "label": "errorAsWarning: an error notice draws the warning triangle",
+    "file": "Sources/SuiteUI/InlineNotice.swift",
+    "find": "case .error: \"exclamationmark.octagon\"",
+    "replace": "case .error: \"exclamationmark.triangle\"",
+    "tests": "InlineNoticeTests"
+  },
+  {
+    "label": "detailDropped: the detail lines never draw, so an import's failures can't be listed",
+    "file": "Sources/SuiteUI/InlineNotice.swift",
+    "find": "ForEach(Array(detail.enumerated()), id: \\.offset)",
+    "replace": "ForEach(Array([String]().enumerated()), id: \\.offset)",
+    "tests": "InlineNoticeTests"
+  }
+]
