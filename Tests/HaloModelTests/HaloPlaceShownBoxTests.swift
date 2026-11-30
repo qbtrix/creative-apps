@@ -80,9 +80,9 @@ import Testing
             let data = Data(#"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="50">\#(body)</svg>"#.utf8)
             return PlacedAsset(id: PlaceRules.assetID(of: data), name: "logo.svg", format: .svg, natural: Size(width: 100, height: 50), data: data)
         }
-        let filled = svg(#"<rect width="100" height="50" fill="#f00"/>"#)
-        let stroked = svg(#"<path d="M0 0 L100 50" stroke="#000" stroke-width="4" fill="none"/>"#)
-        let text = svg(#"<rect width="10" height="10" fill="#f00"/><text x="0" y="40">Hi</text>"#)
+        let filled = svg(##"<rect width="100" height="50" fill="#f00"/>"##)
+        let stroked = svg(##"<path d="M0 0 L100 50" stroke="#000" stroke-width="4" fill="none"/>"##)
+        let text = svg(##"<rect width="10" height="10" fill="#f00"/><text x="0" y="40">Hi</text>"##)
         #expect(HaloProject.placeNote(filled) == nil)
         #expect(HaloProject.placeNote(stroked) == HaloProject.strokesNotDrawn)
         #expect(HaloProject.placeNote(text) == HaloProject.strokesNotDrawn)
