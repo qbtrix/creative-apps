@@ -1,0 +1,66 @@
+// HaloPlaceFrameTimingTests.swift: placed-images quality gate #6055, a 4000 × 3000 JPEG on a 1080p frame.
+// `aStillPictureRendersTheSameFrameTwice` checks structure only (the second render of an unchanged frame is the
+// same pixels, one decode); `fourKJPEGFrameTiming` holds the p95 of the time the picture adds to a frame at
+// 25 ms over 20 frames, wall-clock, so it runs from Tests/perf-suites.txt only. Linux and macOS.
+#if canImport(FoundationEssentials)
+import FoundationEssentials
+#else
+import Foundation
+#endif
+import CoreRaster
+import FlareCore
+@testable import HaloModel
+import SuiteKernel
+import Testing
+
+@Suite struct HaloPlaceFrameTimingTests {
+    /// A 4000 × 3000 JPEG covering a 1920 × 1080 solid, and the same solid without it.
+    static func items() throws -> (placed: HaloDrawItem, plain: HaloDrawItem) {
+        let photo = try JPEG.write(try PixelBuffer(width: 4000, height: 3000, fill: RGBA(r: 0.2, g: 0.4, b: 0.6, a: 1)))
+        let asset = PlacedAsset(
+            id: PlaceRules.assetID(of: photo), name: "photo-4000x3000.jpg", format: .jpeg,
+            natural: Size(width: 4000, height: 3000), data: photo)
+        let item = HaloPlaceRenderTests.placed(asset, bounds: HaloLayerRect(x: 0, y: 0, width: 1920, height: 1080))
+        var plain = item
+        plain.placedAsset = nil
+        plain.placedImage = nil
+        return (item, plain)
+    }
+
+    @Test func aStillPictureRendersTheSameFrameTwice() throws {
+        let (item, _) = try Self.items()
+        let first = try HaloPlaceRenderTests.render([item], width: 1920, height: 1080)
+        let decodes = HaloPlacedDrawing.shared.withLock { $0.decodes }
+        let second = try HaloPlaceRenderTests.render([item], width: 1920, height: 1080)
+        #expect(HaloPlacedDrawing.shared.withLock { $0.decodes } == decodes, "the second frame decoded the JPEG again")
+        #expect(first == second)
+    }
+
+    /// The packet's budget for a placed 4K picture: p95 ≤ 25 ms added per 1080p frame, on a release build.
+    @Test(.disabled("waits on a Tests/perf-suites.txt line")) func fourKJPEGFrameTiming() throws {
+        let (item, plain) = try Self.items()
+        _ = try HaloPlaceRenderTests.render([item], width: 1920, height: 1080)  // the decode
+        let clock = ContinuousClock()
+        var added: [Double] = []
+        for _ in 0..<20 {
+            let base = try clock.measure { _ = try HaloPlaceRenderTests.render([plain], width: 1920, height: 1080) }
+            let with = try clock.measure { _ = try HaloPlaceRenderTests.render([item], width: 1920, height: 1080) }
+            let d = with - base
+            added.append(Double(d.components.seconds) * 1000 + Double(d.components.attoseconds) / 1e15)
+        }
+        added.sort()
+        let p95 = added[18]
+        print("HALO-PLACED-4K added p50 \(added[9]) ms p95 \(p95) ms | budget 25 ms")
+        #expect(p95 <= 25, "a 4K JPEG adds \(p95) ms to a 1080p frame (p95), over 25 ms")
+        // A picture that moves every frame resamples every frame: measured, not gated here.
+        var moving: [Double] = []
+        for i in 0..<20 {
+            var step = item
+            step.matrix = .translation(x: Double(i) + 0.5, y: 0)
+            let d = try clock.measure { _ = try HaloPlaceRenderTests.render([step], width: 1920, height: 1080) }
+            moving.append(Double(d.components.seconds) * 1000 + Double(d.components.attoseconds) / 1e15)
+        }
+        moving.sort()
+        print("HALO-PLACED-4K moving frame p50 \(moving[9]) ms p95 \(moving[18]) ms (whole frame)")
+    }
+}

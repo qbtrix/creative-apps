@@ -3,7 +3,7 @@
 // the layer's matrix with CoreRaster's affine composite into PlaceRules.drawnRect, the cover crop of its box.
 // An SVG goes through PlaceRules.vector, each item filled by SuiteImaging's PlacedVectorPixels.
 // LiveFrameRendering clips the result to the solid's outline. A draw item's asset carries its natural size
-// over the layer's world scale (`placedAsset(drawnThrough:)`), so an unevenly scaled solid never squashes it. `shared` is the process-wide cache, behind a Mutex so it stays Sendable under Swift 6; it empties itself past `budget` pixels. Linux-safe.
+// over the layer's world scale (`placedAsset(drawnThrough:)`), so an unevenly scaled solid never squashes it. The last few drawn sources are kept by asset, box, matrix and frame size, so a still frame never resamples again. `shared` is the process-wide cache, behind a Mutex so it stays Sendable under Swift 6; it empties itself past `budget` pixels. Linux-safe.
 #if canImport(FoundationEssentials)
 import FoundationEssentials
 #else
@@ -25,13 +25,35 @@ struct HaloPlacedDrawing: Sendable {
     private(set) var decodes = 0
     private var rasters: [String: PixelBuffer] = [:]
     private var vectors: [String: PlacedVector] = [:]
+    /// The last few drawn sources, so a frame that shows a picture where the last one did reuses its pixels.
+    private var drawn: [DrawnKey: PixelBuffer] = [:]
+    /// How many drawn sources `drawn` keeps before it starts over (each is one frame's buffer).
+    static let drawnKept = 4
     init() {}
 
+    private struct DrawnKey: Hashable {
+        let asset: String, natural: Size, image: PlacedImage, matrix: HaloMatrix, width: Int, height: Int, scaleX: Double, scaleY: Double
+    }
+
     /// `image` of `asset` through `matrix`, then the frame's `scaleX` × `scaleY`, on a clear `width` × `height`
-    /// buffer, premultiplied linear; nil for an empty picture. Throws when the bytes don't decode.
+    /// buffer, premultiplied linear; nil for an empty picture. Throws when the bytes don't decode. An unchanged
+    /// picture on an unchanged frame comes from `drawn`.
     mutating func source(
         _ asset: PlacedAsset, _ image: PlacedImage, matrix: HaloMatrix, width: Int, height: Int,
         scaleX: Double = 1, scaleY: Double = 1
+    ) throws -> PixelBuffer? {
+        let key = DrawnKey(
+            asset: asset.id, natural: asset.natural, image: image, matrix: matrix, width: width, height: height, scaleX: scaleX, scaleY: scaleY)
+        if let hit = self.drawn[key] { return hit }
+        guard let out = try drawnSource(asset, image, matrix: matrix, width: width, height: height, scaleX: scaleX, scaleY: scaleY)
+        else { return nil }
+        if self.drawn.count >= Self.drawnKept { self.drawn.removeAll() }
+        self.drawn[key] = out
+        return out
+    }
+
+    private mutating func drawnSource(
+        _ asset: PlacedAsset, _ image: PlacedImage, matrix: HaloMatrix, width: Int, height: Int, scaleX: Double, scaleY: Double
     ) throws -> PixelBuffer? {
         let drawn = PlaceRules.drawnRect(image, natural: asset.natural)
         let world = HaloMatrix(a: scaleX, b: 0, c: 0, d: scaleY, tx: 0, ty: 0) * matrix
