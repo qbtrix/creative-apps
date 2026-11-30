@@ -5,8 +5,8 @@
 // samples at 120 Hz across the canvas, as a hand's hover does. The pointer is
 // PhotoCanvas's own state and only PhotoCanvasOverlay's PhotoSampleLoupe reads
 // it, so PhotoEditor's body (a debug-only counter) runs at most 3 times.
-// `loupeTrackTiming` prints the step p95 (budget 16 ms, a 60 Hz frame) and
-// asserts nothing on time until the supervisor lists it in Tests/perf-suites.txt.
+// `loupeTrackTiming` gates the step p95 (budget 16 ms, a 60 Hz frame) in the
+// perf nightly; Tests/perf-suites.txt keeps it off the merge gate.
 // `optionsShowTheBrushColour` checks the hosted window's Tool Options carry
 // the size chips and the brush colour a pick lands in. Nested in BodyCountSuites, as every suite
 // that reads a body counter is. macOS only.
@@ -30,9 +30,8 @@ extension BodyCountSuites {
 
         @Test(.timeLimit(.minutes(2))) func loupeTrackTiming() async throws {
             let (track, moves) = try await Self.run()
-            // Print-only until the supervisor lists this test in Tests/perf-suites.txt: a step-time
-            // assertion in the gate can go red on a loaded runner. Budget p95 16 ms, target 8.3 ms.
-            print("RENDER-BUDGET photo eyedropper loupe track p95 \(String(format: "%.2f", track.p95)) ms (budget 16, target 8.3)")
+            // Runs in the perf nightly only (Tests/perf-suites.txt): a step time can go red on a loaded runner.
+            expectP95(track, atMost: 16, target: 8.3)
             #expect(moves == 120, "the pointer moved \(moves) of 120 times")
         }
 
