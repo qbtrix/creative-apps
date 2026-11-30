@@ -76,8 +76,13 @@ its own render route. Every one was locally reasonable and globally slow:
    or key-repeat step updates the screen within one frame on a real-size
    document (24 MP photo, 2,000 layers, the packet's fixture): p95 at or
    under 8 ms (120 Hz), 16 ms hard. The budget is gated, never only printed,
-   and it is proven by profiling the real app process during the real gesture
-   (`sample <pid>`), not only by a harness. Idle: under 10% CPU within 3 s of the last edit. The measured
+   but not in the merge gate. A wall-clock test is listed in
+   `Tests/perf-suites.txt`, which keeps it out of `scripts/ci` and CI; the perf
+   nightly runs it on a quiet Mac, compares each number with its 7-day median
+   and raises an alert on a slowdown. Merge-gate tests check structure instead:
+   bodies that don't grow, no CPU pixel work per step, one commit per gesture.
+   The budget is proven by profiling the real app process during the real
+   gesture (`sample <pid>`), not only by a harness. Idle: under 10% CPU within 3 s of the last edit. The measured
    rows and their ratchet are in `Tests/render-budgets.md`; the real-app perf
    journeys that judge the bundled apps from outside (`scripts/ui-test perf`)
    come with #3122 once it merges.

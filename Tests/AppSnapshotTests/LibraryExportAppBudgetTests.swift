@@ -3,8 +3,8 @@
 // `ImageIODecoder` and `LiveDevelop`, then written by `JPEGWriter` at quality 90. It gates the whole run
 // at P8's 15 s in a release build and prints a `LIBRARY-BUDGET export app …` line in a debug one (the
 // journeys build debug, so that line is the hosted run's floor). The headless half is
-// LibraryDevelopBudgetTests+Export. Disabled until the supervisor lists it in Tests/perf-suites.txt: it
-// reads the wall clock. macOS only.
+// LibraryDevelopBudgetTests+Export. It reads the wall clock, so Tests/perf-suites.txt keeps it off the
+// merge gate and the perf nightly runs it. macOS only.
 #if os(macOS)
 import CoreGraphics
 import Foundation
@@ -43,7 +43,7 @@ import UniformTypeIdentifiers
         #expect(CGImageDestinationFinalize(destination))
     }
 
-    @Test(.disabled("reads the wall clock: waits on a Tests/perf-suites.txt line (#6205)"))
+    @Test
     func tenFullSizeJPEGsAt2048WithinP8() async throws {
         let root = FileManager.default.temporaryDirectory.appending(path: "LibraryExportAppBudget-\(UUID().uuidString)")
         let out = root.appending(path: "out")

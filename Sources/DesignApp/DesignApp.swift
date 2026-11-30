@@ -9,7 +9,8 @@
 // the state; the menus in DesignCommands reach it through a focused scene
 // value. Views only read
 // DesignWorkspace and call its methods; all state lives in DesignModel
-// (scripts/ci checks this).
+// (scripts/ci checks this). Launch warms the text inspector's font lists off
+// the main thread (DesignFontLists).
 //
 // Editor menus (EM-4): the delegate is a SuiteAppDelegate and `.suiteEditor`
 // adds Window > Switch To, AI Access… and the suite's Help group over
@@ -77,6 +78,9 @@ struct DesignLaunch: Codable, Hashable, Sendable {
 @main
 struct DesignApp: App {
     @NSApplicationDelegateAdaptor private var delegate: SuiteAppDelegate
+
+    /// Warms the text inspector's font lists off the main thread, so the first text selection doesn't build them.
+    init() { DesignFontLists.shared.warm() }
 
     var body: some Scene {
         WindowGroup(id: DesignLaunch.windowID, for: DesignLaunch.self) { launch in
