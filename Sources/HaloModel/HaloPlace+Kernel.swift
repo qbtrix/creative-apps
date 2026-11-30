@@ -1,6 +1,8 @@
 // HaloPlace+Kernel.swift: Halo's project as the kernel's PlacedImageTarget (placed-images PH-1 stubs,
 // PH-6 bodies): a solid keeps a PNG, JPEG or SVG picture in its own box; other kinds take none, so
-// `placeFillBox` is nil there. A place adds a solid above the selection; a fill, replace, reset or focus
+// `placeFillBox` is nil there. The box the kernel sees is the solid as it shows (its transform box), so
+// `place.read` and a fill agree with the viewer on a scaled solid. `placeSpecs` are the kernel's, with a fill's
+// refusal and an unreadable file's in Halo's words; `placeNote` says what an SVG picture leaves out. A place adds a solid above the selection; a fill, replace, reset or focus
 // changes the selected solid. Each is one step through `edit`, and a focus drag's token is its coalesce key.
 // Linux-safe.
 #if canImport(FoundationEssentials)
@@ -10,6 +12,7 @@ import Foundation
 #endif
 import SuiteImaging
 import SuiteKernel
+import Synchronization
 
 extension HaloProject: PlacedImageTarget {
     /// Why nothing can be placed: no composition; why the selected layer can't hold a picture.
@@ -41,10 +44,22 @@ extension HaloProject: PlacedImageTarget {
         return Rect(minX: 0, minY: 0, maxX: Double(comp.width), maxY: Double(comp.height))
     }
 
-    /// The selected solid's box, which a fill covers; nil for any other kind.
+    /// The selected solid's box as it shows, which a fill covers: its rect at its sampled scale, where the
+    /// transform box puts it (`transformSelection`), else its rect; nil for any other kind.
     public var placeFillBox: Rect? {
         guard let comp = selectedComposition, let layer = selectedLayer, layer.kind == .solid else { return nil }
-        return layer.fillBox(in: comp)
+        return transformSelection?.box ?? layer.fillBox(in: comp)
+    }
+
+    /// `box`, a shown box as `placeFillBox` gives it, as the selected solid's rect: its size over the layer's
+    /// scale, about the rect's own centre (no place command moves a box's centre).
+    func placeRect(_ box: Rect) -> HaloLayerRect {
+        guard let comp = selectedComposition, let layer = selectedLayer, let shown = transformSelection?.box,
+            shown.width > 0, shown.height > 0
+        else { return box.layerRect }
+        let b = layer.bounds(in: comp)
+        let (w, h) = (box.width * b.width / shown.width, box.height * b.height / shown.height)
+        return HaloLayerRect(x: b.x + (b.width - w) / 2, y: b.y + (b.height - h) / 2, width: w, height: h)
     }
 
     /// Every format the kernel places: PNG and JPEG raster, SVG through its PlacedVector.
@@ -91,16 +106,70 @@ extension HaloProject: PlacedImageTarget {
     /// `name`; steps under one `drag` token fold into one. A text, null or shape layer refuses, changing nothing.
     public mutating func setPlaced(_ image: PlacedImage, asset: PlacedAsset?, name: String, drag: String?) throws {
         if let help = placeFillHelp { throw CatalogError.unavailable(id: "place", why: help) }
-        let box = placeFillBox
+        let box = placeFillBox, rect = placeRect(image.box)
         let key = drag.flatMap { drag in selectedLayerID.map { CoalesceKey.key("place", on: [$0], drag: drag) } }
         let set = edit(name, control: "halo.place", coalesceKey: key) { doc in
             let (c, l) = try doc.selectedLayerIndices()
-            if image.box != box { doc.compositions[c].layers[l].rect = image.box.layerRect }
+            if image.box != box { doc.compositions[c].layers[l].rect = rect }
             if let asset { doc.compositions[c].layers[l].placedAsset = asset }
             doc.compositions[c].layers[l].placedFocus = image.focus
         }
         if !set { throw CatalogError.failed(id: "place", message: refusal?.message ?? Self.noPlaceLayer) }
     }
+
+    /// The kernel's five place specs, in Halo's words where the kernel's don't fit: `place.image` with `fill`
+    /// refuses with why the selected layer can't hold a picture (`placeFillHelp`: a text layer, a null), not the
+    /// kernel's frame wording; a file named .png, .jpg, .jpeg or .svg whose bytes aren't one says it can't be read,
+    /// not which formats Place takes (`unreadable`).
+    static var placeSpecs: [CommandSpec<HaloProject>] {
+        PlaceCommands.specs(HaloProject.self).map { spec in
+            guard spec.id == "place.image" || spec.id == "place.replace" else { return spec }
+            return .typed(spec.id, title: spec.title, summary: spec.summary, kind: spec.kind, params: JSONValue.self,
+                          schema: spec.params, result: spec.result, example: spec.example, availability: spec.availability) { p, json in
+                guard case .object(let o) = json else { return try kernelPlace.run(spec.id, params: json, on: &p).result }
+                if spec.id == "place.image", o["fill"] == .bool(true), let help = p.placeFillHelp {
+                    throw CatalogError.unavailable(id: spec.id, why: help)
+                }
+                if case .string(let name)? = o["name"], case .string(let base64)? = o["base64"], unreadable(name: name, base64: base64) {
+                    throw CatalogError.unavailable(id: spec.id, why: cantReadImage)
+                }
+                return try kernelPlace.run(spec.id, params: json, on: &p).result
+            }
+        }
+    }
+
+    /// Whether a file named like a format Place takes has bytes that sniff as none: a broken or mislabelled file.
+    static func unreadable(name: String, base64: String) -> Bool {
+        let ext = name.split(separator: ".").last.map { $0.lowercased() } ?? ""
+        guard name.contains("."), ["png", "jpg", "jpeg", "svg"].contains(ext), let data = Data(base64Encoded: base64),
+            data.count <= PlaceRules.maxBytes
+        else { return false }
+        return PlaceRules.format(of: data) == nil
+    }
+
+    /// What Halo leaves out of an SVG picture: its strokes and text, which its render has no stroker for yet
+    /// (the viewer draws without strokes to match); nil for a raster or an SVG of fills only.
+    /// Parsed once per asset (`notes`), so an inspector body never re-reads the file.
+    public static func placeNote(_ asset: PlacedAsset) -> String? {
+        guard asset.format == .svg else { return nil }
+        if let hit = notes.withLock({ $0[asset.id] }) { return hit }
+        let vector = try? PlaceRules.vector(asset.data, name: asset.name)
+        let strokes = vector?.items.contains { $0.strokeColor != nil && $0.strokeWidth > 0 } ?? false
+        let text = vector?.skipped.contains { $0.hasPrefix("text") } ?? false
+        let note = strokes || text ? strokesNotDrawn : nil
+        notes.withLock { $0[asset.id] = .some(note) }
+        return note
+    }
+
+    // ponytail: grows by one small entry per distinct SVG placed this run; evict if that ever matters.
+    private static let notes = Mutex<[String: String?]>([:])
+
+    /// The inspector's note under an SVG picture with strokes or text.
+    public static let strokesNotDrawn = "Strokes aren't drawn yet: Halo shows this SVG's filled shapes only."
+
+    /// The kernel's place specs as they are: what `placeSpecs` runs.
+    static let kernelPlace = (try? CommandCatalog<HaloProject>(
+        app: "halo", PlaceCommands.specs(HaloProject.self), history: { HaloCatalogSteps(project: $0) })) ?? .empty(app: "halo")
 
     /// "logo.png" places as "logo"; a name with nothing before its extension places as "Placed Image".
     static func placedLayerName(_ file: String) -> String {

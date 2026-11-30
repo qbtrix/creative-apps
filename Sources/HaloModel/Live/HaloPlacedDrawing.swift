@@ -2,7 +2,8 @@
 // decoded once per asset id (`decodes` counts real decodes, however many layers show it) and drawn through
 // the layer's matrix with CoreRaster's affine composite into PlaceRules.drawnRect, the cover crop of its box.
 // An SVG goes through PlaceRules.vector, each item filled by SuiteImaging's PlacedVectorPixels.
-// LiveFrameRendering clips the result to the solid's outline. `shared` is the process-wide cache, behind a Mutex so it stays Sendable under Swift 6; it empties itself past `budget` pixels. Linux-safe.
+// LiveFrameRendering clips the result to the solid's outline. A draw item's asset carries its natural size
+// over the layer's world scale (`placedAsset(drawnThrough:)`), so an unevenly scaled solid never squashes it. `shared` is the process-wide cache, behind a Mutex so it stays Sendable under Swift 6; it empties itself past `budget` pixels. Linux-safe.
 #if canImport(FoundationEssentials)
 import FoundationEssentials
 #else
@@ -84,5 +85,15 @@ extension HaloLayer {
     func placedImage(in c: HaloComposition) -> PlacedImage? {
         guard kind == .solid, let asset = placedAsset else { return nil }
         return PlacedImage(assetID: asset.id, box: fillBox(in: c), focus: placedFocus)
+    }
+
+    /// This solid's picture as it draws through `m`: its natural size over `m`'s own x and y scale, so the cover
+    /// crop, worked in the layer's unscaled box, keeps the picture's shape once `m` stretches that box unevenly
+    /// (a solid resized by `transform.set`); nil when it shows none.
+    func placedAsset(drawnThrough m: HaloMatrix) -> PlacedAsset? {
+        guard kind == .solid, var asset = placedAsset else { return nil }
+        let (kx, ky) = ((m.a * m.a + m.b * m.b).squareRoot(), (m.c * m.c + m.d * m.d).squareRoot())
+        if kx > 0, ky > 0 { asset.natural = Size(width: asset.natural.width / kx, height: asset.natural.height / ky) }
+        return asset
     }
 }

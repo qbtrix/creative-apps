@@ -11,13 +11,13 @@ enum HaloDrawRules {
     /// opacity from `placing` falls back to identity and `layer.opacity`.
     static func drawList(_ c: HaloComposition, at frame: Int, placing: any LayerPlacing) -> HaloDrawList {
         let items = c.layers.reversed().filter { $0.kind != .null && $0.isVisible(at: frame) }.map { layer in
-            HaloDrawItem(
-                layerID: layer.id, kind: layer.kind, bounds: layer.bounds(in: c),
-                matrix: placing.worldMatrix(of: layer.id, in: c, at: frame) ?? .identity,
+            let matrix = placing.worldMatrix(of: layer.id, in: c, at: frame) ?? .identity
+            return HaloDrawItem(
+                layerID: layer.id, kind: layer.kind, bounds: layer.bounds(in: c), matrix: matrix,
                 opacity: placing.value(.opacity, of: layer.id, in: c, at: frame) ?? layer.opacity,
                 color: layer.color, blendMode: layer.blendMode, text: layer.text, gradient: layer.gradient,
                 shape: layer.shape, stroke: HaloOutlines.stroke(of: layer, in: c, at: frame),
-                placedAsset: layer.kind == .solid ? layer.placedAsset : nil, placedImage: layer.placedImage(in: c),
+                placedAsset: layer.placedAsset(drawnThrough: matrix), placedImage: layer.placedImage(in: c),
                 filters: layer.filters, style: style(of: layer, in: c, at: frame, placing: placing))
         }
         return HaloDrawList(width: c.width, height: c.height, frame: frame, items: items)
