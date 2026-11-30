@@ -47,12 +47,14 @@ struct HaloRenderedImage: View, Equatable {
 
     var body: some View {
         if let image = HaloFrameImage.cgImage(frame) {
-            Image(image, scale: 1, label: Text("Rendered frame"))
-                .resizable()
+            // Stale draws nothing but stays one element: an opacity of 0 would take it out of accessibility.
+            Group { if stale { Color.clear } else { Image(image, scale: 1, label: Text("Rendered frame")).resizable() } }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Rendered frame")
+                .accessibilityAddTraits(.isImage)
                 .accessibilityValue(summary)
                 .accessibilityIdentifier("halo.viewer.rendered")
                 .aspectRatio(artboard, contentMode: .fit)
-                .opacity(stale ? 0 : 1)
                 // Under the artboard, in the canvas inset, on the window's
                 // surround (#2345): a zero-height frame on the image's bottom
                 // edge that the note hangs from, a small gap below it, so no

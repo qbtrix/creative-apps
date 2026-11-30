@@ -77,6 +77,7 @@ final class HaloPlaceJourneyTests: XCTestCase {
         if (fill.value as? Int) != 1 { fill.click() }
         place(photo, halo)
         expectFile("photo-1200x800.jpg · JPEG · 1200 × 800 px", halo)
+        halo.shot("place-filled")
         let before = canvas.screenshot().pngRepresentation
         XCUIElement.perform(withKeyModifiers: .option) {
             canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
