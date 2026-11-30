@@ -51,8 +51,11 @@ import UniformTypeIdentifiers
             let image = HaloRenderedImage(frame: frame, artboard: CGSize(width: 1920, height: 1080), summary: "", note: nil, stale: stale)
             return try #require(render(ZStack { Color(red: 1, green: 1, blue: 0); image }.frame(width: 640, height: 360), scheme: .light))
         }
-        let (fresh, stale) = (Self.yellowPixels(try shown(stale: false)), Self.yellowPixels(try shown(stale: true)))
-        #expect(stale > fresh * 3, "a stale render still covers the live drawing: \(stale) yellow pixels vs \(fresh) fresh")
+        let (freshRep, staleRep) = (try shown(stale: false), try shown(stale: true))
+        let (fresh, stale) = (Self.yellowPixels(freshRep), Self.yellowPixels(staleRep))
+        let all = ((staleRep.pixelsWide + 1) / 2) * ((staleRep.pixelsHigh + 1) / 2)
+        #expect(stale == all, "a stale render still covers the live drawing: \(stale) of \(all) samples show it")
+        #expect(fresh < all * 9 / 10, "a fresh render doesn't cover the drawing under it: \(fresh) of \(all) yellow")
     }
 
     @Test func inspector() throws {
