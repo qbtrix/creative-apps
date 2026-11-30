@@ -10,8 +10,10 @@
 // is drawn by the window's `\.libraryLoupeGPU` into a canvas host: the base
 // through the frame's develop steps, written on the GPU; the CPU route's
 // picture is rebuilt only when the shown render changes. Its help says
-// why the file can't be read or the render failed. The name, "12 of 60" position and cull summary sit in a glass
-// readout. Left and Right step through the sort; Escape, G or the glass
+// why the file can't be read or the render failed. The name and "12 of 60" position sit in a glass
+// readout with the photo's stars, flag and label as SuiteUI's ThumbnailBadgeRow (the readout's
+// label is the full `loupeReadout`). A cull key confirms itself in SuiteUI's KeyReadout capsule
+// over the photo for a moment ("3 stars", "Picked  ·  IMG_0001" after Auto Advance, #3634). Left and Right step through the sort; Escape, G or the glass
 // Grid button at the top leading corner (`library.loupe.grid`) go back to
 // the grid. The canvas pans on the other arrows, scroll and Space-drag, and
 // a click on it gives it the keys. Pinch and its zoom keys go through
@@ -82,11 +84,24 @@ struct LibraryLoupe: View {
         .onChange(of: fit, initial: true) { _, measured in menu.view.fitMeasured?(measured) }
         .overlay(alignment: .bottom) {
             GlassPanel {
-                Text(model.loupeReadout ?? "")
-                    .font(SuiteFont.monospacedDigits)
-                    .accessibilityIdentifier("library.loupe.position")
+                HStack(spacing: SuiteSpacing.s) {
+                    Text(model.loupeTitle ?? "").font(SuiteFont.monospacedDigits)
+                    if let photo = model.loupeItem { ThumbnailBadgeRow(badges: ThumbnailBadges(photo: photo)) }
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(model.loupeReadout ?? "")
+                .accessibilityIdentifier("library.loupe.position")
             }
             .padding(SuiteSpacing.l)
+        }
+        .overlay {
+            let shown = model.cullConfirmation
+            KeyReadout(
+                text: model.cullConfirmationText, serial: shown?.serial ?? 0, duration: 1.2,
+                identifier: "library.loupe.confirmation", announces: true
+            ) {
+                if let change = shown?.change { CullConfirmationMark(change: change) }
+            }
         }
         .overlay(alignment: .topLeading) {
             Button(action: onGrid) {
@@ -176,6 +191,23 @@ struct LibraryLoupe: View {
         default: return .ignored
         }
         return .handled
+    }
+}
+
+/// The symbol a cull confirmation leads with: the stars set, the flag or the label's dot.
+private struct CullConfirmationMark: View {
+    let change: CullChange
+
+    var body: some View {
+        switch change {
+        case .rating(let stars) where stars > 0: ThumbnailBadgeRow(badges: ThumbnailBadges(rating: stars))
+        case .rating: Image(systemName: "star.slash")
+        case .flag(.pick): Image(systemName: "flag.fill")
+        case .flag(.reject): Image(systemName: "xmark.circle.fill")
+        case .flag(.none): Image(systemName: "flag.slash")
+        case .label(let label?): Image(systemName: "circle.fill").foregroundStyle(label.color)
+        case .label(nil): Image(systemName: "circle.slash")
+        }
     }
 }
 
