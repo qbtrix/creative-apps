@@ -22,10 +22,12 @@
 // that the last render already laid come back composited, so a Move step on a
 // hundred-layer picture composites the moved layer and the ones above it. A
 // Free Transform drag frame (`liveDraft`) draws the draft's layer through its
-// matrix on each region (`compositeDraft`: the part of the layer under each
-// 256 px chunk resampled with CoreRaster's `transformed`, bilinear, the chunks
-// across the cores, then composited as tiles) and keeps it out of the resident
-// batch, so no frame resamples the whole layer.
+// matrix on each region (`compositeDraft`) and keeps it out of the resident
+// batch: on a GPU that runs `.affine`, one composite through the matrix with
+// the layer's blend mode from a source uploaded once per draft (kept in the
+// route's PhotoCompositeCache), so no drag frame resamples on the CPU; else the
+// part of the layer under each 256 px chunk resampled with CoreRaster's
+// `transformed`, bilinear, the chunks across the cores, then composited as tiles.
 // Export and `composite()` stay on
 // `rendered(_:)` (CoreRaster directly), the reference both routes are held
 // to. Linux-safe: the Metal backend is the app's to make.
@@ -168,11 +170,11 @@ extension PhotoWorkspace {
         guard let cache else { return try composited(rect, layers: shown, on: dispatcher) }
         let stack = PhotoCompositeCache.key(shown, pixels: pixels, masks: masks, draft: liveDraft ? transformDraft : nil)
         var (picture, laid) = try cache.composite(rect, stack: stack, on: dispatcher) { laid in
-            try composited(rect, layers: Array(shown[..<laid]), on: dispatcher)
+            try composited(rect, layers: Array(shown[..<laid]), on: dispatcher, cache: cache)
         }
         PhotoRenderCount.region()
         do {
-            for layer in shown[laid...] { try composited(layer, onto: &picture, at: rect, on: dispatcher) }
+            for layer in shown[laid...] { try composited(layer, onto: &picture, at: rect, on: dispatcher, cache: cache) }
         } catch {
             dispatcher.release(picture)
             throw error
@@ -181,11 +183,12 @@ extension PhotoWorkspace {
     }
 
     /// `layers` (bottom first) over transparency in `rect`.
-    private func composited(_ rect: PixelRect, layers: [PhotoLayer], on dispatcher: RenderDispatcher) throws -> RenderSurface {
+    private func composited(_ rect: PixelRect, layers: [PhotoLayer], on dispatcher: RenderDispatcher,
+                            cache: PhotoCompositeCache? = nil) throws -> RenderSurface {
         var picture = try dispatcher.surface(PixelBuffer(width: rect.width, height: rect.height))
         PhotoRenderCount.region()
         do {
-            for layer in layers { try composited(layer, onto: &picture, at: rect, on: dispatcher) }
+            for layer in layers { try composited(layer, onto: &picture, at: rect, on: dispatcher, cache: cache) }
         } catch {
             dispatcher.release(picture)
             throw error
@@ -196,10 +199,10 @@ extension PhotoWorkspace {
     /// `layer` onto `picture`, a surface of `rect`: an adjustment layer or a masked layer through CoreRaster, a
     /// pixel layer's tiles through the dispatcher.
     private func composited(_ layer: PhotoLayer, onto picture: inout RenderSurface, at rect: PixelRect,
-                            on dispatcher: RenderDispatcher) throws {
+                            on dispatcher: RenderDispatcher, cache: PhotoCompositeCache?) throws {
         PhotoRenderCount.layers(1)
         if layer.id == liveDraftLayer, let draft = transformDraft, let tiled = pixels[layer.id] {
-            return try compositeDraft(draft, tiled, of: layer, onto: &picture, at: rect, on: dispatcher)
+            return try compositeDraft(draft, tiled, of: layer, onto: &picture, at: rect, on: dispatcher, cache: cache)
         }
         let onCPU: Bool
         if case .adjustment = layer.kind { onCPU = true } else { onCPU = shownMask(of: layer) != nil }
@@ -248,17 +251,26 @@ extension PhotoWorkspace {
         }
     }
 
-    /// A drag frame's draft: `layer` drawn through the draft's matrix onto `picture`, a surface of `rect`, in
-    /// 256 px chunks across the cores. Each chunk resamples the part of the layer under it (its corners back
+    /// A drag frame's draft: `layer` drawn through the draft's matrix onto `picture`, a surface of `rect`. With
+    /// `cache` and a GPU that runs `.affine`, that is one composite on the GPU (`compositeDraftOnGPU`); else it
+    /// is drawn in 256 px chunks across the cores. Each chunk resamples the part of the layer under it (its corners back
     /// through the matrix, widened by bilinear's reach) with CoreRaster's `transformed`; the chunks make one
     /// region-sized buffer that composites as a tile would, so the picture stays on the route's backend and a
     /// band uploads once. A matrix with no inverse, or one that maps the region out of range, draws the layer
     /// as it is. A box on part of the layer (a selection) draws the rest of the layer as it is first, then only
-    /// the box's pixels through the matrix (`boxCut`), as Return lays them.
+    /// the box's pixels through the matrix (`boxCut`), as Return lays them. A layer's shown mask multiplies its
+    /// pixels before they go through the matrix, so the mask moves with them.
     func compositeDraft(_ draft: TransformDraft, _ tiled: TiledPixels, of layer: PhotoLayer, onto picture: inout RenderSurface,
-                        at rect: PixelRect, on dispatcher: RenderDispatcher) throws {
+                        at rect: PixelRect, on dispatcher: RenderDispatcher, cache: PhotoCompositeCache? = nil) throws {
         let m = try services.transform.matrix(draft, origin: (layer.offsetX, layer.offsetY))
         let scale = min((m.a * m.a + m.b * m.b).squareRoot(), (m.c * m.c + m.d * m.d).squareRoot())
+        let mask = shownMask(of: layer), masking = services.masking
+        /// `buffer`, the layer's pixels from layer pixel (x, y), times the shown mask there.
+        @Sendable func shown(_ buffer: PixelBuffer, _ x: Int, _ y: Int) throws -> PixelBuffer {
+            guard let mask else { return buffer }
+            return try masking.masked(buffer, at: (x, y), by: mask)
+        }
+        func shown(_ tiles: TiledPixels) throws -> TiledPixels { try mask.map { try masked(tiles, by: $0) } ?? tiles }
         @Sendable func mapped(_ back: AffineMatrix, _ r: PixelRect) -> [(Double, Double)] {
             [(r.x, r.y), (r.maxX, r.y), (r.x, r.maxY), (r.maxX, r.maxY)].map { x, y in
                 (back.a * Double(x) + back.c * Double(y) + back.tx, back.b * Double(x) + back.d * Double(y) + back.ty)
@@ -266,7 +278,14 @@ extension PhotoWorkspace {
         }
         guard let back = m.inverse, scale > 0,
             mapped(back, rect).allSatisfy({ $0.0.isFinite && $0.1.isFinite && abs($0.0) < 1e9 && abs($0.1) < 1e9 })
-        else { return try composite(tiled, of: layer, onto: &picture, at: rect, on: dispatcher) }
+        else { return try composite(shown(tiled), of: layer, onto: &picture, at: rect, on: dispatcher) }
+        if let cache, try compositeDraftOnGPU(m, tiled, mask: mask, shown: shown, box: draft.box, of: layer, onto: &picture,
+                                              at: rect, on: dispatcher, cache: cache) {
+            return
+        }
+        let cut = try boxCut(of: layer, in: draft.box)
+        if let cut { try composite(shown(cut.rest), of: layer, onto: &picture, at: rect, on: dispatcher) }
+        let whole = cut?.part ?? PixelRect(x: 0, y: 0, width: tiled.width, height: tiled.height)
         PhotoRenderCount.resample()
         // Bilinear reads one source pixel around each sample, more when the layer shrinks; one more for rounding.
         let reach = (max(1, 1 / scale) + 1).rounded(.up)
@@ -276,9 +295,6 @@ extension PhotoWorkspace {
                 PixelRect(x: rect.x + x, y: rect.y + y, width: min(size, rect.width - x), height: min(size, rect.height - y))
             }
         }
-        let cut = try boxCut(of: layer, in: draft.box)
-        if let cut { try composite(cut.rest, of: layer, onto: &picture, at: rect, on: dispatcher) }
-        let whole = cut?.part ?? PixelRect(x: 0, y: 0, width: tiled.width, height: tiled.height)
         let drawn: [PixelBuffer?] = try PhotoLayerComposite.inParallel(chunks.count) { i in
             let chunk = chunks[i]
             let corners = mapped(back, chunk)
@@ -289,7 +305,7 @@ extension PhotoWorkspace {
             var local = m
             (local.tx, local.ty) = (m.tx + m.a * Double(part.x) + m.c * Double(part.y) - Double(chunk.x),
                                     m.ty + m.b * Double(part.x) + m.d * Double(part.y) - Double(chunk.y))
-            return try tiled.flattened(part).transformed(local, width: chunk.width, height: chunk.height, filter: .bilinear)
+            return try shown(tiled.flattened(part), part.x, part.y).transformed(local, width: chunk.width, height: chunk.height, filter: .bilinear)
         }
         // One surface and one composite per region: a band's chunks go into a region-sized buffer first (an
         // exact copy onto clear), so the GPU route uploads once rather than once per chunk.
@@ -307,6 +323,95 @@ extension PhotoWorkspace {
         let surface = try dispatcher.surface(region)
         defer { dispatcher.release(surface) }
         try dispatcher.composite(surface, onto: &picture, x: 0, y: 0, mode: layer.blendMode, opacity: Float(layer.opacity))
+    }
+
+    /// A drag frame's draft on the GPU: the layer's part under `box` (the whole layer when the box covers it)
+    /// uploaded once per draft and kept in `cache`, then one composite through the draft's matrix (CoreRender's
+    /// `.affine`, bilinear) with the layer's blend mode and opacity, so no drag frame resamples on the CPU. A box
+    /// on part of the layer draws the rest first (`boxCut`'s rest, its painted bounds kept in `cache` too), so a
+    /// frame only composites kept surfaces. The kernel
+    /// samples at a stretch of 1 or more, so a shrink composites the source halved once per halving it needs
+    /// (each half made once per draft, tile by tile across the cores: `halvedAcrossCores`). `shown` multiplies a
+    /// source by the layer's shown mask (`mask`, nil without one) once, as the source is made. False when the
+    /// route's GPU doesn't run `.affine` or the opacity is out of range: the caller resamples on the CPU (and
+    /// CoreRaster reports the opacity).
+    private func compositeDraftOnGPU(_ m: AffineMatrix, _ tiled: TiledPixels, mask: TiledPixels?,
+                                     shown: (PixelBuffer, Int, Int) throws -> PixelBuffer, box: PixelRect, of layer: PhotoLayer,
+                                     onto picture: inout RenderSurface, at rect: PixelRect, on dispatcher: RenderDispatcher,
+                                     cache: PhotoCompositeCache) throws -> Bool {
+        guard let gpu = dispatcher.preferred, gpu.isHealthy, gpu.supports.contains(.affine),
+            (0...1).contains(Float(layer.opacity))
+        else { return false }
+        let whole = PixelRect(x: 0, y: 0, width: tiled.width, height: tiled.height)
+        // boxCut's part: the box's pixels when it covers less than the whole layer.
+        let cut = box.offsetBy(-layer.offsetX, -layer.offsetY).intersection(whole).flatMap { $0 == whole ? nil : $0 }
+        let part = cut ?? whole
+        /// Source pixel (u, v) at `level` is layer pixel (part.x + 2^level u, part.y + 2^level v); out to `rect`.
+        /// A turn's inverse rows come out a rounding over 1, so the stretch gets a nudge far below a pixel's width.
+        func through(_ level: Int) -> AffineMatrix {
+            let s = Double(1 << level) * (1 + 1e-9)
+            return AffineMatrix(a: m.a * s, b: m.b * s, c: m.c * s, d: m.d * s,
+                                tx: m.tx + m.a * Double(part.x) + m.c * Double(part.y) - Double(rect.x),
+                                ty: m.ty + m.b * Double(part.x) + m.d * Double(part.y) - Double(rect.y))
+        }
+        // MetalBackend's GPU path: each output step reaches at most one source pixel either way.
+        func onKernel(_ at: AffineMatrix) -> Bool {
+            guard let inv = at.inverse else { return false }
+            return inv.a * inv.a + inv.c * inv.c <= 1 && inv.b * inv.b + inv.d * inv.d <= 1
+        }
+        guard let level = (0...12).first(where: { onKernel(through($0)) }) else { return false }
+        let (mode, opacity) = (layer.blendMode, Float(layer.opacity))
+        if let cut {
+            let key = PhotoCompositeCache.DraftKey(layer: layer.id, part: cut, pixels: tiled, mask: mask,
+                                                level: PhotoCompositeCache.DraftKey.restLevel)
+            let rest = try cache.draftSource(key, on: gpu) {
+                guard let cutRest = try boxCut(of: layer, in: box, tiles: tiled)?.rest else { return nil }
+                let rest = try mask.map { try masked(cutRest, by: $0) } ?? cutRest
+                let indices = Array(rest.tiles.indices)
+                let painted = try PhotoLayerComposite.inParallel(indices.count) { i in
+                    try PhotoLayerComposite.paintedRect(of: rest.tiles[indices[i]])
+                        .map { $0.offsetBy(rest.tileRect(indices[i]).x, rest.tileRect(indices[i]).y) }
+                }.compactMap { $0 }
+                guard let first = painted.first else { return nil }
+                let bounds = painted.dropFirst().reduce(first) { $0.union($1) }
+                return (try gpu.surface(rest.flattened(bounds)), bounds.x, bounds.y)
+            }
+            if let rest {
+                try dispatcher.composite(rest.surface, onto: &picture, x: layer.offsetX + rest.x - rect.x,
+                                         y: layer.offsetY + rest.y - rect.y, mode: mode, opacity: opacity)
+            }
+        }
+        let key = PhotoCompositeCache.DraftKey(layer: layer.id, part: part, pixels: tiled, mask: mask, level: level)
+        let placed = try cache.draftSource(key, on: gpu) {
+            var buffer = try shown(tiled.flattened(part), part.x, part.y)
+            for _ in 0..<level {
+                PhotoRenderCount.resample()
+                buffer = try Self.halvedAcrossCores(buffer)
+            }
+            return (try gpu.surface(buffer), 0, 0)
+        }
+        guard let source = placed?.surface else { return true }
+        try dispatcher.composite(source, onto: &picture, through: through(level), mode: mode, opacity: opacity, filter: .bilinear)
+        return true
+    }
+
+    /// `buffer` halved exactly as CoreRaster's bilinear `transformed` at scale 0.5 halves it (a [1 3 3 1] / 8 tent
+    /// each way, clear past the edge), one 256 px output tile per task across the cores. A draft makes each level
+    /// under its cache's lock in the middle of a drag, so on one core an 8K layer held every band about 0.7 s
+    /// (#6206). Each tile's source crop holds every tap its pixels read (two source pixels either way), cut only
+    /// at the buffer's own edge, so the tiles come out bit for bit as the whole call's.
+    static func halvedAcrossCores(_ buffer: PixelBuffer) throws -> PixelBuffer {
+        var out = try TiledPixels(width: (buffer.width + 1) / 2, height: (buffer.height + 1) / 2)
+        let grid = out
+        out.tiles = try PhotoLayerComposite.inParallel(grid.tiles.count) { i in
+            let r = grid.tileRect(i)
+            let (x0, y0) = (max(2 * r.x - 1, 0), max(2 * r.y - 1, 0))
+            let (x1, y1) = (min(2 * r.maxX, buffer.width - 1), min(2 * r.maxY, buffer.height - 1))
+            let crop = try buffer.cropped(x: x0, y: y0, width: x1 - x0 + 1, height: y1 - y0 + 1)
+            let m = AffineMatrix(a: 0.5, b: 0, c: 0, d: 0.5, tx: Double(x0) / 2 - Double(r.x), ty: Double(y0) / 2 - Double(r.y))
+            return try crop.transformed(m, width: r.width, height: r.height, filter: .bilinear)
+        }
+        return try out.flattened()
     }
 
     /// `next`, with `old` released.
