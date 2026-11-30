@@ -42,9 +42,11 @@
 // list's table took the press (#3427). A row zeroes the list's vertical cell
 // insets and fills the row height, so the drop targets tile the list with no
 // dead band where a drag shows no line and a release drops nothing (#3667).
-// The line is the panel's own state, written only when it moves, and the dragged id and the rows' heights sit in a box
-// nothing observes, so a drag never runs the editor's body; the drop sends one
-// `.moveLayer` (`layerDrop`), one "Move Layer" step. A page
+// The line is the panel's own state, written only when it moves, and the dragged id, the rows' heights and the
+// drop handlers sit in a box nothing observes, so a drag never runs the editor's body; the drop sends one
+// `.moveLayer` (`layerDrop`), one "Move Layer" step. Each row is an equatable view of its face
+// (`DesignLayerFace`), highlight and line, and the tree takes ids, not the workspace, so a key or edit
+// re-runs only the rows it changed: with 1,000 rows open every row ran on each arrow key (#4292). A page
 // with no layers says so and points at the Frame tool. The rename refusal state
 // (DesignRenameState, `design.layers.rename-refusal`) is the panel's own. The list shows no
 // scroll indicators, as the inspector doesn't, so on a long layer tree no legacy
@@ -88,6 +90,8 @@ struct DesignLayersPanel: View {
     private var step: Int { Self.layersPerFrame(leavesOnly: model.selectedPage?.nodes.allSatisfy(\.children.isEmpty) ?? true) }
 
     var body: some View {
+        // The box, not each row, holds what a drop reads, so a row the list skipped never drops against an old tree.
+        let _ = rowFrames.attach(model, perform, line: $dropLine)
         List(selection: selection) {
             Section {
                 ForEach(model.pages) { page in
@@ -104,7 +108,8 @@ struct DesignLayersPanel: View {
             Section {
                 if let nodes = model.selectedPage?.nodes, !nodes.isEmpty {
                     DesignLayerTree(
-                        nodes: nodes, model: model, perform: perform, drag: layerDrag,
+                        nodes: nodes, expanded: model.expandedNodeIDs, selected: Set(model.selectedNodeIDs),
+                        perform: perform, frames: rowFrames, line: dropLine ?? seededLine,
                         limit: Self.shown(of: nodes.count, caughtUp: shownLayers ?? nodes.count, step: step))
                 } else {
                     let notes = Self.emptyNotes(isOpen: model.isOpen)
@@ -146,37 +151,6 @@ struct DesignLayersPanel: View {
     /// before any of its rows, which the catch-up task adds `step` a frame from the next one.
     nonisolated static func shown(of count: Int, caughtUp: Int, step: Int) -> Int {
         count - caughtUp <= step ? count : caughtUp
-    }
-
-    /// The rows' drag: the pointer `y` points down row `rowID` moves the line only when it changes,
-    /// leaving a row clears its line, and the drop at `y` sends the one move the line there shows.
-    /// The drop works out its own line rather than reading the last hover's, so a release that
-    /// lands before the hover is reported still moves the layer (#3556).
-    private var layerDrag: DesignLayerDrag {
-        DesignLayerDrag(line: dropLine ?? seededLine, frames: rowFrames, changed: { rowID, y in
-            let line = dropLine(over: rowID, y: y)
-            if line != dropLine { dropLine = line }
-        }, exited: { rowID in
-            if dropLine?.rowID == rowID { dropLine = nil }
-        }, dropped: { rowID, y in
-            defer {
-                rowFrames.dragged = nil
-                if dropLine != nil { dropLine = nil }
-            }
-            guard let id = rowFrames.dragged, let line = dropLine(over: rowID, y: y),
-                  let target = model.layerDrop(id, onto: rowID, line.position) else { return false }
-            perform(.moveLayer(id, parent: target.parentID, index: target.index))
-            return true
-        })
-    }
-
-    /// The line the dragged layer shows `y` points down row `rowID`, or nil when the Model refuses that drop.
-    private func dropLine(over rowID: String, y: CGFloat) -> DesignLayerDropLine? {
-        rowFrames.dragged.flatMap { id in
-            rowFrames.frames[rowID].flatMap { frame in
-                model.layerDropLine(id, over: rowID, y: Double(y), height: Double(frame.height))
-            }
-        }.map { DesignLayerDropLine(rowID: rowID, position: $0) }
     }
 
     private func header(_ title: String) -> some View {
@@ -247,36 +221,66 @@ struct DesignLayerDropLine: Equatable {
     let position: DesignDropPosition
 }
 
-/// The layer being dragged, set when its row's drag starts, and each visible layer row's frame,
-/// written as rows lay out. A plain box, so a drag starting, a row moving or scrolling re-renders nothing.
+/// The layer being dragged, set when its row's drag starts, each visible layer row's frame, written as rows
+/// lay out, and what a drop reads: the panel's current workspace, its perform and its line, set on each of the
+/// panel's body runs. A plain box, so a drag starting, a row moving or scrolling re-renders nothing, and a row
+/// the list skipped (an equal `DesignLayerRow`) still drops against today's tree.
+/// The pointer `y` points down row `rowID` moves the line only when it changes, leaving a row clears its line,
+/// and the drop at `y` sends the one move the line there shows. The drop works out its own line rather than
+/// reading the last hover's, so a release that lands before the hover is reported still moves the layer (#3556).
 @MainActor final class DesignLayerRowFrames {
     var dragged: String?
     var frames: [String: CGRect] = [:]
-}
+    private var model: DesignWorkspace?
+    private var perform: DesignPerform = { _ in }
+    private var line: Binding<DesignLayerDropLine?> = .constant(nil)
 
-/// What a layer row's drag reads and calls: the current line, the box, and the panel's handlers
-/// for the pointer `y` points down a row, the pointer leaving a row, and a drop on one.
-struct DesignLayerDrag {
-    let line: DesignLayerDropLine?
-    let frames: DesignLayerRowFrames
-    let changed: @MainActor (String, CGFloat) -> Void
-    let exited: @MainActor (String) -> Void
-    let dropped: @MainActor (String, CGFloat) -> Bool
+    func attach(_ model: DesignWorkspace, _ perform: @escaping DesignPerform, line: Binding<DesignLayerDropLine?>) {
+        (self.model, self.perform, self.line) = (model, perform, line)
+    }
+
+    func changed(_ rowID: String, _ y: CGFloat) {
+        let new = dropLine(over: rowID, y: y)
+        if new != line.wrappedValue { line.wrappedValue = new }
+    }
+
+    func exited(_ rowID: String) {
+        if line.wrappedValue?.rowID == rowID { line.wrappedValue = nil }
+    }
+
+    func dropped(_ rowID: String, _ y: CGFloat) -> Bool {
+        defer {
+            dragged = nil
+            if line.wrappedValue != nil { line.wrappedValue = nil }
+        }
+        guard let id = dragged, let drop = dropLine(over: rowID, y: y),
+              let target = model?.layerDrop(id, onto: rowID, drop.position) else { return false }
+        perform(.moveLayer(id, parent: target.parentID, index: target.index))
+        return true
+    }
+
+    /// The line the dragged layer shows `y` points down row `rowID`, or nil when the Model refuses that drop.
+    private func dropLine(over rowID: String, y: CGFloat) -> DesignLayerDropLine? {
+        guard let id = dragged, let frame = frames[rowID], let model,
+              let position = model.layerDropLine(id, over: rowID, y: Double(y), height: Double(frame.height))
+        else { return nil }
+        return DesignLayerDropLine(rowID: rowID, position: position)
+    }
 }
 
 /// A layer row as a drop target: it reports where over the row the drag is, and the drop.
 private struct DesignLayerDropTarget: DropDelegate {
     let rowID: String
-    let drag: DesignLayerDrag
+    let frames: DesignLayerRowFrames
 
     func dropUpdated(info: DropInfo) -> DropProposal? {
-        drag.changed(rowID, info.location.y)
-        return DropProposal(operation: drag.frames.dragged == nil ? .forbidden : .move)
+        frames.changed(rowID, info.location.y)
+        return DropProposal(operation: frames.dragged == nil ? .forbidden : .move)
     }
 
-    func dropExited(info: DropInfo) { drag.exited(rowID) }
+    func dropExited(info: DropInfo) { frames.exited(rowID) }
 
-    func performDrop(info: DropInfo) -> Bool { drag.dropped(rowID, info.location.y) }
+    func performDrop(info: DropInfo) -> Bool { frames.dropped(rowID, info.location.y) }
 }
 
 /// One page: its symbol and name, with a checkmark on the current page.
@@ -306,11 +310,16 @@ private struct DesignPageLabel: View {
 }
 
 /// The rows of `nodes`, frontmost first, each with its children under a disclosure the workspace expands.
+/// It takes plain values (the expanded and selected ids, the line), never the workspace, so its disclosures'
+/// bindings capture one Bool each, and every row is an equatable `DesignLayerRow` the list skips when its
+/// face, highlight and line are unchanged.
 private struct DesignLayerTree: View {
     let nodes: [DesignNode]
-    let model: DesignWorkspace
+    let expanded: Set<String>
+    let selected: Set<String>
     let perform: DesignPerform
-    let drag: DesignLayerDrag
+    let frames: DesignLayerRowFrames
+    let line: DesignLayerDropLine?
     /// The frontmost layers the tree lists; nil lists them all.
     var limit: Int?
     /// Whether a group around these nodes is hidden or locked, passed down so no row walks the page.
@@ -318,65 +327,68 @@ private struct DesignLayerTree: View {
 
     var body: some View {
         let shown = nodes.frontToBack.prefix(limit ?? nodes.count)
-        // Read once: each row asks whether it is selected.
-        let selected = Set(model.selectedNodeIDs)
         if nodes.allSatisfy(\.children.isEmpty) {
-            ForEach(shown) { node in row(node, selected).tag(node.id) }
+            ForEach(shown) { node in row(node).tag(node.id) }
         } else {
-            mixed(shown, selected)
+            mixed(shown)
         }
     }
 
-    private func mixed(_ shown: ArraySlice<DesignNode>, _ selected: Set<String>) -> some View {
+    private func mixed(_ shown: ArraySlice<DesignNode>) -> some View {
         ForEach(shown) { node in
             if node.children.isEmpty {
-                row(node, selected).tag(node.id)
+                row(node).tag(node.id)
             } else {
-                DisclosureGroup(
-                    isExpanded: Binding(
-                        get: { model.isExpanded(node.id) }, set: { perform(.setExpanded(node.id, $0)) })
-                ) {
+                let (id, isOpen) = (node.id, expanded.contains(node.id))
+                DisclosureGroup(isExpanded: Binding(get: { isOpen }, set: { perform(.setExpanded(id, $0)) })) {
                     DesignLayerTree(
-                        nodes: node.children, model: model, perform: perform, drag: drag,
+                        nodes: node.children, expanded: expanded, selected: selected, perform: perform,
+                        frames: frames, line: line,
                         hiddenAbove: hiddenAbove || node.isHidden, lockedAbove: lockedAbove || node.isLocked)
                 } label: {
-                    row(node, selected, isDisclosureLabel: true).tag(node.id)
+                    row(node, isDisclosureLabel: true).tag(node.id)
                 }
                 .tag(node.id)
             }
         }
     }
 
-    private func row(_ node: DesignNode, _ selected: Set<String>, isDisclosureLabel: Bool = false) -> DesignLayerRow {
+    private func row(_ node: DesignNode, isDisclosureLabel: Bool = false) -> some View {
         DesignLayerRow(
-            node: node, perform: perform, drag: drag, hiddenAbove: hiddenAbove, lockedAbove: lockedAbove,
-            isDisclosureLabel: isDisclosureLabel, isSelected: selected.contains(node.id))
+            face: DesignLayerFace(node, hiddenAbove: hiddenAbove, lockedAbove: lockedAbove), perform: perform,
+            frames: frames, line: line?.rowID == node.id ? line?.position : nil,
+            isDisclosureLabel: isDisclosureLabel, isSelected: selected.contains(node.id)
+        )
+        .equatable()
+        // A list-row modifier inside an equatable view never reaches the row, so it goes on the outside.
+        .listRowInsets(.vertical, 0)
     }
 }
 
 /// One layer: SuiteUI's sidebar row with the kind's symbol, the name (double-click renames it), and
 /// the eye and lock toggles; it drags to reorder and draws the insertion line when it is the target.
-private struct DesignLayerRow: View {
-    let node: DesignNode
+/// Equatable on what it shows, leaving out `perform` and the box, which never change what a row draws.
+struct DesignLayerRow: View, Equatable, BodyCounted {
+    let face: DesignLayerFace
     let perform: DesignPerform
-    let drag: DesignLayerDrag
-    /// Whether a group around the node is hidden or locked (the tree passes it down).
-    let hiddenAbove: Bool, lockedAbove: Bool
+    let frames: DesignLayerRowFrames
+    /// Where the insertion line sits on this row; nil when the drag isn't over it.
+    let line: DesignDropPosition?
     /// A group's row: its disclosure flattens the label into one checkbox, so the row combines.
     var isDisclosureLabel = false
     /// The row holds the list's highlight: a hidden layer's name then reads in the primary color.
     var isSelected = false
     /// The list's row height: the row fills it (with no cell insets), so drop targets meet edge to edge.
     @Environment(\.defaultMinListRowHeight) private var rowHeight
+    @Environment(\.bodyTally) private var bodyTally
 
     var body: some View {
-        let id = node.id
-        let toggles = DesignWorkspace.layerToggles(node, hiddenAbove: hiddenAbove, lockedAbove: lockedAbove)
-        let line = drag.line?.rowID == id ? drag.line?.position : nil
+        let _ = bodyTally.ran(Self.self)
+        let id = face.id
         SidebarRow(
             SidebarItem(
-                id: id, title: node.name, systemImage: node.kind.systemImage,
-                toggles: toggles.map {
+                id: id, title: face.name, systemImage: face.systemImage,
+                toggles: face.toggles.map {
                     SidebarToggle(
                         id: $0.flag.rawValue, title: $0.title, onSymbol: $0.onSymbol, offSymbol: $0.offSymbol,
                         isOn: $0.isOn, reserving: $0.symbols)
@@ -388,7 +400,7 @@ private struct DesignLayerRow: View {
         )
         .lineLimit(1)
         .truncationMode(.middle)
-        .foregroundStyle((hiddenAbove || node.isHidden) && !isSelected ? SuiteColor.textSecondary : Color.primary)
+        .foregroundStyle(face.isHiddenInTree && !isSelected ? SuiteColor.textSecondary : Color.primary)
         .simultaneousGesture(TapGesture().modifiers(.shift).onEnded { perform(.toggleSelect(id)) })
         .frame(minHeight: rowHeight)
         .contentShape(Rectangle())
@@ -398,15 +410,19 @@ private struct DesignLayerRow: View {
                 Rectangle().fill(SuiteColor.accent).frame(height: SuiteSize.insertionLine).accessibilityHidden(true)
             }
         }
-        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { drag.frames.frames[id] = $0 }
-        .onDisappear { drag.frames.frames[id] = nil }
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frames.frames[id] = $0 }
+        .onDisappear { frames.frames[id] = nil }
         .onDrag {
-            drag.frames.dragged = id
+            frames.dragged = id
             return NSItemProvider(object: id as NSString)
         }
-        .onDrop(of: [.plainText], delegate: DesignLayerDropTarget(rowID: id, drag: drag))
+        .onDrop(of: [.plainText], delegate: DesignLayerDropTarget(rowID: id, frames: frames))
         .accessibilityElement(children: isDisclosureLabel ? .combine : .contain)
         .accessibilityIdentifier("design.layer.\(id)")
-        .listRowInsets(.vertical, 0)
+    }
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.face == rhs.face && lhs.line == rhs.line && lhs.isDisclosureLabel == rhs.isDisclosureLabel
+            && lhs.isSelected == rhs.isSelected
     }
 }
