@@ -8,8 +8,10 @@
 // measured in runs 38897404951, 38938835086 and 38981651490; the toolbar fit
 // leaves Flare's, Halo's, Library's, Design's and the editor gallery's toolbar
 // buttons their room at every width, takes the compact step when no step fits,
-// and shows the current item alone when even that doesn't (the editor gallery
-// at 900 pt, Flare at 1000 pt); the capsule never reaches a neighbour's icon.
+// keeps Home beside the current item when even that doesn't (the editor
+// gallery at 900 pt, Flare and Photo at 1000 pt: the window's way back home,
+// #4474), and shows the current item alone only when those two don't fit; the
+// capsule never reaches a neighbour's icon.
 // macOS only.
 import SuiteModel
 import SuiteUI
@@ -87,6 +89,7 @@ import Testing
         "library": ([], []),
         "design": (["New", "Open", "Save"], ["Undo", "Redo", "Zoom Out", "Fit", "Zoom In"]),
         "editor": (["New", "Open"], ["Save", "Undo", "Redo", "Zoom Out", "Fit", "Zoom In"]),
+        "photo": (["Open", "Save", "Export…"], ["Undo", "Redo", "Zoom Out", "Fit", "Zoom In"]),
     ]
 
     private func fit(_ name: String, _ width: CGFloat) -> SwitcherToolbarFit {
@@ -138,11 +141,11 @@ import Testing
 
     @Test func theToolbarFitGivesEachAppsWindowItsStep() {
         let every = { (spacing: CGFloat) in SwitcherToolbarFit(spacing: spacing, showsEveryItem: true) }
-        let alone = SwitcherToolbarFit(spacing: 32, showsEveryItem: false)
-        // The editor gallery: at 900 pt (run 38981651490) the current item alone; at 1024 pt the compact row.
+        let alone = SwitcherToolbarFit(spacing: 32, showsEveryItem: false, keepsHome: true)
+        // The editor gallery: at 900 pt (run 38981651490) Home and the current item; at 1024 pt the compact row.
         #expect(fit("editor", 900) == alone)
         #expect(fit("editor", 1024) == every(32))
-        // Flare's eight actions: the current item alone at 1000 pt, the compact row at 1024 pt.
+        // Flare's eight actions: Home and the current item at 1000 pt, the compact row at 1024 pt.
         #expect(fit("flare", 1000) == alone)
         #expect(fit("flare", 1024) == every(32))
         // Design's toolbar: the same.
@@ -162,6 +165,19 @@ import Testing
         #expect(fit("design", 1600) == every(80))
     }
 
+    /// Photo at its 1000 pt launch width with its inspector shown (#4474: the switcher showed Photo alone,
+    /// so a new user in Photo had no way back to the home): Home stays beside the current item.
+    @Test func photosLaunchWindowKeepsTheWayHome() {
+        let toolbar = Self.toolbars["photo"] ?? (docs: [], actions: [])
+        let chosen = AppSwitcher.toolbarFit(
+            windowWidth: 1000, itemCount: 6, documentActions: toolbar.docs.map { SwitcherToolbarItem($0) },
+            actions: toolbar.actions.map { SwitcherToolbarItem($0) },
+            inspectorWidth: SuiteSize.editorPanelWidth + 2 * SuiteSpacing.m)
+        #expect(chosen == SwitcherToolbarFit(spacing: 32, showsEveryItem: false, keepsHome: true))
+        let state = AppSwitcherState.placeholder(processName: "PhotoApp")
+        #expect(state.shownItems(everyItem: false, keepsHome: chosen.keepsHome).map(\.id) == ["home", "photo"])
+    }
+
     /// The home's toolbar (Open, then the inspector toggle) with its inspector shown.
     private func homeFit(_ width: CGFloat, searching: Bool = false) -> SwitcherToolbarFit {
         AppSwitcher.toolbarFit(
@@ -175,7 +191,7 @@ import Testing
         let inspector = SuiteSize.inspectorWidth.ideal
         #expect(Self.same(AppSwitcher.toolbarTrailing(actions: [SwitcherToolbarItem("Open")], inspectorWidth: inspector), 296))
         #expect(homeFit(1000) == SwitcherToolbarFit(spacing: 40, showsEveryItem: true))
-        #expect(homeFit(SuiteSize.windowMinimum.width) == SwitcherToolbarFit(spacing: 32, showsEveryItem: false))
+        #expect(homeFit(SuiteSize.windowMinimum.width) == SwitcherToolbarFit(spacing: 32, showsEveryItem: false, keepsHome: true))
         // Hidden, the inspector leaves the toolbar as it was.
         #expect(
             AppSwitcher.toolbarTrailing(actions: [], inspectorWidth: 0)
@@ -193,7 +209,7 @@ import Testing
         // Run 39292755765: with "logo" typed the open field filled the inspector's section, and the
         // switcher and the sidebar toggle went into the overflow (#3357). The buttons now sit beside it.
         #expect(homeFit(1000, searching: true) == SwitcherToolbarFit(spacing: 32, showsEveryItem: true))
-        #expect(homeFit(SuiteSize.windowMinimum.width, searching: true) == SwitcherToolbarFit(spacing: 32, showsEveryItem: false))
+        #expect(homeFit(SuiteSize.windowMinimum.width, searching: true) == SwitcherToolbarFit(spacing: 32, showsEveryItem: false, keepsHome: true))
         // With no inspector, the field takes its own room.
         let open = AppSwitcher.toolbarTrailing(actions: [], searching: true)
         #expect(Self.same(open, AppSwitcher.searchFieldRoom + AppSwitcher.toolbarTrailing(actions: [])))
@@ -213,6 +229,12 @@ import Testing
         let state = AppSwitcherState.placeholder(processName: "LibraryApp")
         #expect(state.shownItems(everyItem: true).map(\.id) == ["home", "flare", "design", "photo", "library", "halo"])
         #expect(state.shownItems(everyItem: false).map(\.id) == ["library"])
+        // Home first, then the current item; on the home's own window, Home once.
+        #expect(state.shownItems(everyItem: false, keepsHome: true).map(\.id) == ["home", "library"])
+        var home = state
+        home.current = "home"
+        #expect(home.shownItems(everyItem: false, keepsHome: true).map(\.id) == ["home"])
+        #expect(AppSwitcherState.placeholder(processName: "xctest").shownItems(everyItem: false, keepsHome: true).map(\.id) == ["home"])
         // With no current app, the first item keeps the row (and `suite.switcher`) on screen.
         #expect(AppSwitcherState.placeholder(processName: "xctest").shownItems(everyItem: false).map(\.id) == ["home"])
         let empty = AppSwitcherState(items: [], current: nil, onSelect: { _ in })
@@ -225,14 +247,18 @@ import Testing
             for width in stride(from: SuiteSize.windowMinimum.width, through: 1600, by: SuiteSpacing.s) {
                 let chosen = fit(name, width)
                 let label = "\(name) at \(width) pt"
-                let shown = chosen.showsEveryItem ? 6 : 1
+                let shown = chosen.showsEveryItem ? 6 : chosen.keepsHome ? 2 : 1
                 #expect(fits(name, width: width, spacing: chosen.spacing, items: shown), "\(label)")
                 if chosen.showsEveryItem, let wider = AppSwitcher.spacingSteps.last(where: { $0 > chosen.spacing }) {
                     // The widest step that fits.
                     #expect(!fits(name, width: width, spacing: wider), "\(label)")
                 } else if !chosen.showsEveryItem {
-                    // It gives way only when even the compact row doesn't fit.
+                    // It gives way only when even the compact row doesn't fit, and drops Home only when
+                    // Home and the current item don't fit either.
                     #expect(!fits(name, width: width, spacing: AppSwitcher.compactSpacing), "\(label)")
+                    if !chosen.keepsHome {
+                        #expect(!fits(name, width: width, spacing: AppSwitcher.compactSpacing, items: 2), "\(label)")
+                    }
                 }
             }
         }

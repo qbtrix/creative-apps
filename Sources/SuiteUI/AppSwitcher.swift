@@ -16,9 +16,12 @@
 // window's own controls, the shown inspector's column and an open search
 // field (#3356, #3357), and a safety margin. When even the compact row would
 // crowd the actions (the editor gallery at 900 pt, Flare at 1000 pt, run
-// 38981651490), the row gives way further and shows the current app's item
-// alone (`AppSwitcherState.shownItems`): `suite.switcher` stays, with the
-// current app selected, and no action goes into the overflow. The capsule narrows with the step (`capsuleWidth(spacing:)`, and at the compact
+// 38981651490), the row gives way further and shows Home and the current
+// app's item (`AppSwitcherState.shownItems`), so every window keeps its way
+// back to the home (#4474: Photo at 1000 pt showed Photo alone); only when
+// those two don't fit either does the current item show alone.
+// `suite.switcher` stays, with the current app selected, and no action goes
+// into the overflow. The capsule narrows with the step (`capsuleWidth(spacing:)`, and at the compact
 // step `capsuleHeight(spacing:)` too) so it never reaches a neighbour's icon. An item
 // that can't switch yet is disabled and its tooltip says why after the app's
 // name and shortcut ("Design (⌃⌘2)", then the reason on a new line); the current
@@ -78,14 +81,17 @@ public struct SwitcherToolbarItem: Equatable, Sendable {
 }
 
 /// How the switcher's row fits its toolbar: the distance between item centers,
-/// and whether every item shows or only the current app's.
+/// and whether every item shows or only the current app's, with Home beside it
+/// when `keepsHome`.
 public struct SwitcherToolbarFit: Equatable, Sendable {
     public let spacing: CGFloat
     public let showsEveryItem: Bool
+    public let keepsHome: Bool
 
-    public init(spacing: CGFloat, showsEveryItem: Bool) {
+    public init(spacing: CGFloat, showsEveryItem: Bool, keepsHome: Bool = false) {
         self.spacing = spacing
         self.showsEveryItem = showsEveryItem
+        self.keepsHome = keepsHome
     }
 }
 
@@ -193,7 +199,8 @@ public struct AppSwitcher: View {
     /// How the row fits a toolbar: the widest of `spacingSteps` whose row of
     /// `itemCount` items ends before the trailing room (`rowEnd` ≤ windowWidth
     /// − `toolbarTrailing`); else `compactSpacing` with every item if that
-    /// fits; else the current item alone at `compactSpacing`, so the switcher
+    /// fits; else Home and the current item at `compactSpacing` (`keepsHome`)
+    /// if those two fit; else the current item alone there, so the switcher
     /// gives way and no toolbar action goes into the overflow (the editor
     /// gallery at 900 pt, run 38981651490). Before the window is measured
     /// (width 0) nothing fits, so it is the current item alone too.
@@ -204,13 +211,14 @@ public struct AppSwitcher: View {
     ) -> SwitcherToolbarFit {
         let leading = toolbarLeading(documentActions: documentActions)
         let limit = windowWidth - toolbarTrailing(actions: actions, inspectorWidth: inspectorWidth, searching: searching)
-        let fits = { (spacing: CGFloat) in
-            rowEnd(windowWidth: windowWidth, spacing: spacing, itemCount: itemCount, leading: leading) <= limit
+        let fits = { (spacing: CGFloat, count: Int) in
+            rowEnd(windowWidth: windowWidth, spacing: spacing, itemCount: count, leading: leading) <= limit
         }
-        if let step = (spacingSteps + [compactSpacing]).first(where: fits) {
+        if let step = (spacingSteps + [compactSpacing]).first(where: { fits($0, itemCount) }) {
             return SwitcherToolbarFit(spacing: step, showsEveryItem: true)
         }
-        return SwitcherToolbarFit(spacing: compactSpacing, showsEveryItem: false)
+        return SwitcherToolbarFit(
+            spacing: compactSpacing, showsEveryItem: false, keepsHome: windowWidth > 0 && fits(compactSpacing, 2))
     }
 
     /// The current item's capsule height at `spacing`: `switcherCapsule.height`,
@@ -292,11 +300,13 @@ public struct AppSwitcherState: Sendable {
 extension AppSwitcherState {
     /// The items the row shows: every one, or, when the toolbar has no room
     /// for them (`SwitcherToolbarFit.showsEveryItem` false), the current
-    /// app's alone, or the first item when none is current.
-    public func shownItems(everyItem: Bool) -> [AppSwitcherItem] {
+    /// app's (or the first item when none is current), after Home when
+    /// `keepsHome`, so the window keeps its way back to the home.
+    public func shownItems(everyItem: Bool, keepsHome: Bool = false) -> [AppSwitcherItem] {
         guard !everyItem else { return items }
-        if let shown = items.first(where: { $0.id == current }) { return [shown] }
-        return Array(items.prefix(1))
+        guard let shown = items.first(where: { $0.id == current }) ?? items.first else { return [] }
+        guard keepsHome, shown.id != "home", let home = items.first(where: { $0.id == "home" }) else { return [shown] }
+        return [home, shown]
     }
 
     /// Why the placeholder's items can't switch yet.
