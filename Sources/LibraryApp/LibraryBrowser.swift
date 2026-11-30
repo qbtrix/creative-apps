@@ -6,8 +6,7 @@
 // warning), then the photo grid (LibraryGrid), the loupe (LibraryLoupe), or an empty state.
 // Values in, closures out; LibraryCatalog holds the state. The progress row
 // is SuiteUI's BusyNote (`library.import.progress`, with the import's
-// fraction); the import notice is a plain SwiftUI placeholder until SuiteUI's
-// InlineNotice (#780) lands.
+// fraction); every notice is SuiteUI's InlineNotice.
 // The grid has its toolbar row (LibraryGridToolbar) above it.
 import LibraryModel
 import SuiteUI
@@ -178,50 +177,38 @@ struct LibraryBrowser: View, BodyCounted {
     }
 }
 
-/// The notice slot's row: the message with an error or warning symbol, and
-/// the source's action as its catalog command's item (CS-6) when it has one,
-/// and Close when the source passes `onClose` (a refused cull change). A plain
-/// placeholder until the import feature restyles it.
+/// The notice slot's row, SuiteUI's InlineNotice (`library.notice`): the
+/// message as an error or a warning, the source's action as its catalog
+/// command's item (CS-6) when it has one, and Close when the source passes
+/// `onClose` (a refused cull change, the backup notice).
 struct LibraryNoticeRow: View {
-    static let closeHelp = "Close the notice."
     let notice: LibraryNoticeContent
     var action: ToolbarAction?
     var onClose: (@MainActor () -> Void)?
     /// The window's catalog, which the action's spec (`notice.action?.commandID`) reads; nil in a snapshot.
     var catalog: LibraryCatalog?
 
+    var close: ToolbarAction? {
+        onClose.map { ToolbarAction("Close", systemImage: "xmark", identifier: "library.notice.close", perform: $0) }
+    }
+
     var body: some View {
-        HStack(spacing: SuiteSpacing.s) {
-            Label(notice.message, systemImage: notice.isError ? "exclamationmark.octagon" : "exclamationmark.triangle")
-                .font(SuiteFont.caption)
-                .foregroundStyle(notice.isError ? SuiteColor.stateError : SuiteColor.stateWarning)
-                .lineLimit(2)
-            Spacer(minLength: SuiteSpacing.s)
+        InlineNotice(notice.message, kind: notice.isError ? .error : .warning, identifier: "library.notice", close: close) {
             if let action, let id = notice.action?.commandID {
                 MenuCommand(id, on: catalog, title: action.title, action: action.perform, reason: action.help)
                     .libraryControl(id: "library.notice.action", enabled: true, help: nil)
             }
-            if let onClose {
-                Button("Close", systemImage: "xmark") { onClose() }
-                    .labelStyle(.iconOnly)
-                    .help(Self.closeHelp)
-                    .libraryControl(id: "library.notice.close", enabled: true, help: nil)
-            }
         }
-        .padding(.horizontal, SuiteSpacing.m)
-        .padding(.vertical, SuiteSpacing.s)
-        .background(SuiteColor.panel)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("library.notice")
+        .transformPreference(LibraryControlsKey.self) { if let entry = close?.controlEntry() { $0.append(entry) } }
     }
 }
 
-/// The last import's notice (`library.import.notice`): its message, in the
-/// error style when `isError` and the warning style when some files failed;
-/// Show, which lists each `name: reason` failure (`notice.show-failures`, the
-/// window's, so the catalog holds whether they show); and Close, which calls the
-/// import area's `onClose` (`dismissImportNotice()`), disabled with its
-/// reason until the area passes one.
+/// The last import's notice (`library.import.notice`), SuiteUI's InlineNotice:
+/// its message as an error, a warning when some files failed, a success when
+/// photos came in and info when nothing new did; Show, which lists each
+/// `name: reason` failure (`notice.show-failures`, the window's, so the catalog
+/// holds whether they show); and Close, which calls the import area's
+/// `onClose` (`dismissImportNotice()`), disabled with its reason until the area passes one.
 struct LibraryImportNoticeRow: View {
     static let identifier = "library.import.notice"
     static let closeUnavailable = "Closing the import notice isn't connected yet."
@@ -246,55 +233,27 @@ struct LibraryImportNoticeRow: View {
         notice.failures.map { "\($0.path.split(separator: "/").last.map(String.init) ?? $0.path): \($0.reason)" }
     }
 
-    /// Error red, warning orange when some files failed, success green when
-    /// photos came in, and secondary text when nothing new did.
-    var tint: Color {
-        if notice.isError { return SuiteColor.stateError }
-        if !notice.failures.isEmpty { return SuiteColor.stateWarning }
-        return notice.added > 0 ? SuiteColor.stateSuccess : SuiteColor.textSecondary
+    /// Error, warning when some files failed, success when photos came in, info when nothing new did.
+    var kind: NoticeKind {
+        if notice.isError { return .error }
+        if !notice.failures.isEmpty { return .warning }
+        return notice.added > 0 ? .success : .info
     }
 
-    /// The state's shape cue, matching `tint`.
-    var symbol: String {
-        if notice.isError { return "exclamationmark.octagon" }
-        if !notice.failures.isEmpty { return "exclamationmark.triangle" }
-        return notice.added > 0 ? "checkmark.circle" : "info.circle"
+    var close: ToolbarAction {
+        ToolbarAction("Close", systemImage: "xmark", unavailableHelp: onClose == nil ? Self.closeUnavailable : nil,
+                      identifier: "library.import.notice.close", perform: { onClose?() })
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: SuiteSpacing.xs) {
-            HStack(spacing: SuiteSpacing.s) {
-                Label(notice.message, systemImage: symbol)
-                    .font(SuiteFont.caption)
-                    .foregroundStyle(tint)
-                    .lineLimit(2)
-                Spacer(minLength: SuiteSpacing.s)
-                if !notice.failures.isEmpty {
-                    MenuCommand("notice.show-failures", on: catalog, title: expanded ? "Hide" : "Show",
-                                action: onShowFailures, reason: "Showing the failures isn't connected yet.")
-                        .libraryControl(id: "library.import.notice.show", enabled: true, help: nil)
-                }
-                Button("Close", systemImage: "xmark") { onClose?() }
-                    .labelStyle(.iconOnly)
-                    .help(onClose == nil ? Self.closeUnavailable : "Close the import notice.")
-                    .disabled(onClose == nil)
-                    .libraryControl(
-                        id: "library.import.notice.close", enabled: onClose != nil, help: Self.closeUnavailable)
-            }
-            if expanded {
-                ForEach(Array(failureLines.enumerated()), id: \.offset) { _, line in
-                    Text(line)
-                        .font(SuiteFont.caption)
-                        .foregroundStyle(SuiteColor.textSecondary)
-                        .lineLimit(1)
-                }
+        InlineNotice(notice.message, kind: kind, identifier: Self.identifier, close: close,
+                     detail: expanded ? failureLines : []) {
+            if !notice.failures.isEmpty {
+                MenuCommand("notice.show-failures", on: catalog, title: expanded ? "Hide" : "Show",
+                            action: onShowFailures, reason: "Showing the failures isn't connected yet.")
+                    .libraryControl(id: "library.import.notice.show", enabled: true, help: nil)
             }
         }
-        .padding(.horizontal, SuiteSpacing.m)
-        .padding(.vertical, SuiteSpacing.s)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(SuiteColor.panel)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier(Self.identifier)
+        .libraryControl(close)
     }
 }

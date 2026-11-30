@@ -2,8 +2,8 @@
 // "Preview data" label on the fakes (a plain placeholder until SuiteUI has a
 // standalone StatusPill, #1790), the app chips (each its own identifier,
 // afterglow.home.filter.<id>), a message in place
-// (InlineNotice #780's placeholder: the missing file, or the removed one with
-// Undo), then the grid, the empty sentence with
+// (SuiteUI's InlineNotice, bare in the padded column: the missing file, or
+// the removed one with Undo), then the grid, the empty sentence with
 // Open… prominent (while it waits, the sentence says why instead of inviting
 // it, #1754), or the no-match sentence. "Missing" sits in a missing
 // card's caption until ThumbnailBadges has its badge (#804); until then a
@@ -167,7 +167,7 @@ struct HomeGrid: View, BodyCounted {
     }
 
     private func notice(_ message: SuiteError) -> some View {
-        noticeRow(message.message, systemImage: "exclamationmark.triangle", color: SuiteColor.stateWarning) {
+        InlineNotice(message.message, kind: .warning, identifier: Self.noticeIdentifier, band: false) {
             if !Self.noticeActions(message, hasSelection: model.selection != nil).isEmpty {
                 if let ref = selectedRef {
                     Button("Locate…") { HomeInspector.locate(ref, model: model) }
@@ -181,22 +181,12 @@ struct HomeGrid: View, BodyCounted {
 
     /// After Remove from Recents (#1865): says which file went, with Undo beside it.
     private func removedNotice(_ text: String) -> some View {
-        noticeRow(text, systemImage: "trash", color: SuiteColor.textSecondary) {
+        InlineNotice(text, kind: .info, systemImage: "trash", identifier: Self.noticeIdentifier, band: false) {
             Button("Undo") { Task { await model.undoRemove(now: Date()) } }
                 .suiteControl(id: "afterglow.home.undo-remove", enabled: true, reason: nil)
         }
     }
 
-    /// InlineNotice #780's placeholder, as Library's notice row draws it (#1871):
-    /// a caption-sized label in the state color and its buttons, no tinted fill.
-    private func noticeRow<Actions: View>(_ text: String, systemImage: String, color: Color,
-                                          @ViewBuilder actions: () -> Actions) -> some View {
-        HStack(spacing: SuiteSpacing.s) {
-            Label(text, systemImage: systemImage).font(SuiteFont.caption).foregroundStyle(color).lineLimit(2)
-            Spacer(minLength: SuiteSpacing.s)
-            actions()
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("afterglow.home.notice")
-    }
+    /// Both notices' one identifier: a journey finds whichever shows.
+    static let noticeIdentifier = "afterglow.home.notice"
 }

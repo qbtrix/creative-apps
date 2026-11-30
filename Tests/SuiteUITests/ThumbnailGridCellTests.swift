@@ -1,6 +1,7 @@
 // ThumbnailGridCellTests.swift: ThumbnailGrid's per-cell surface for apps
 // (#779): each cell reads as one accessibility element with `<prefix><id>`,
-// the item's value and help, and its reject and unreadable marks; an AX
+// the item's value and help, its reject and unreadable marks, and which
+// cells are still loading; an AX
 // press still selects through GridSelection; and `onVisibleChange` reports
 // the cells on screen in display order. Read from a hosted window's
 // accessibility tree, as KeyframeButtonTests does. macOS only.
@@ -8,6 +9,13 @@ import AppKit
 import SuiteUI
 import SwiftUI
 import Testing
+
+/// A cell waits (and pulses) only while it has no image and nothing is wrong with the file.
+@Test func onlyACellWithoutAnImageIsLoading() {
+    #expect(ThumbnailItem(id: 1, caption: "a.heic").isLoading)
+    #expect(!ThumbnailItem(id: 1, image: Image(systemName: "photo"), caption: "a.heic").isLoading)
+    #expect(!ThumbnailItem(id: 1, caption: "a.heic", isUnreadable: true).isLoading)
+}
 
 @Test func badgesAreNotDimmedUnlessAsked() {
     #expect(!ThumbnailBadges().dimmed)

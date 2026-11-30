@@ -78,7 +78,7 @@ import Testing
         #expect(notice.source == .cull && notice.isError)
         #expect(notice.action == .importFolder)
         let row = LibraryNoticeRow(notice: notice, onClose: {})
-        #expect(row.onClose != nil)
+        #expect(row.close?.identifier == "library.notice.close" && row.close?.isEnabled == true)
         var dismissed = catalog
         dismissed.dismissCullError()
         #expect(dismissed.notice == nil)

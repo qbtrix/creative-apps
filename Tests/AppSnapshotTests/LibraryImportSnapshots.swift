@@ -98,11 +98,9 @@ import Testing
     /// nothing-new notice is secondary text with the info symbol (#1378).
     @Test func noticeUsesItsStateColor() {
         let clean = LibraryImportNoticeRow(notice: ImportNotice(folder: "Shoot", added: 26), onClose: nil)
-        #expect(clean.symbol == "checkmark.circle")
-        #expect(clean.tint == SuiteColor.stateSuccess)
+        #expect(clean.kind == .success)
         let nothingNew = LibraryImportNoticeRow(notice: ImportNotice(folder: "Shoot", alreadyKnown: 26), onClose: nil)
-        #expect(nothingNew.symbol == "info.circle")
-        #expect(nothingNew.tint == SuiteColor.textSecondary)
+        #expect(nothingNew.kind == .info)
     }
 
     /// With the window's import actions, the denied empty state offers an
