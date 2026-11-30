@@ -1,6 +1,6 @@
 // HaloPlaceFrameTimingTests.swift: placed-images quality gate #6055, a 4000 × 3000 JPEG on a 1080p frame.
 // `aStillPictureRendersTheSameFrameTwice` checks structure only, at a small size (the second render of an unchanged
-// frame is the same pixels, one decode); `fourKJPEGFrameTiming` holds the p95 of the time the picture adds to a frame at
+// frame is the same pixels, one decode and one resample, on a private cache); `fourKJPEGFrameTiming` holds the p95 of the time the picture adds to a frame at
 // 25 ms over 20 frames, wall-clock, so it runs from Tests/perf-suites.txt only. Linux and macOS.
 #if canImport(FoundationEssentials)
 import FoundationEssentials
@@ -29,12 +29,15 @@ import Testing
     }
 
     @Test func aStillPictureRendersTheSameFrameTwice() throws {
-        let (item, _) = try Self.items(width: 400, height: 300, frame: 192)
-        let first = try HaloPlaceRenderTests.render([item], width: 192, height: 108)
-        let decodes = HaloPlacedDrawing.shared.withLock { $0.decodes }
-        let second = try HaloPlaceRenderTests.render([item], width: 192, height: 108)
-        #expect(HaloPlacedDrawing.shared.withLock { $0.decodes } == decodes, "the second frame decoded the JPEG again")
-        #expect(first == second)
+        // A private cache, so other suites drawing in parallel can't move the counts. PNG: core reads it on Linux too.
+        let item = HaloPlaceRenderTests.placed(id: "still")
+        let (asset, image) = (try #require(item.placedAsset), try #require(item.placedImage))
+        var drawing = HaloPlacedDrawing()
+        let first = try drawing.source(asset, image, matrix: item.matrix, width: 400, height: 400)
+        let second = try drawing.source(asset, image, matrix: item.matrix, width: 400, height: 400)
+        #expect(drawing.decodes == 1, "the second frame decoded the picture again")
+        #expect(drawing.draws == 1, "the second frame resampled the picture again")
+        #expect(first != nil && first == second)
     }
 
     /// The packet's budget for a placed 4K picture: p95 ≤ 25 ms added per 1080p frame, on a release build.

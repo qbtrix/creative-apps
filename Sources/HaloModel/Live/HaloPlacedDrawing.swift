@@ -23,6 +23,8 @@ struct HaloPlacedDrawing: Sendable {
 
     /// How many times an asset's bytes were decoded.
     private(set) var decodes = 0
+    /// How many times a picture was resampled onto a frame (a `drawn` hit doesn't count).
+    private(set) var draws = 0
     private var rasters: [String: PixelBuffer] = [:]
     private var vectors: [String: PlacedVector] = [:]
     /// The last few drawn sources, so a frame that shows a picture where the last one did reuses its pixels.
@@ -57,6 +59,7 @@ struct HaloPlacedDrawing: Sendable {
     ) throws -> PixelBuffer? {
         let drawn = PlaceRules.drawnRect(image, natural: asset.natural)
         let world = HaloMatrix(a: scaleX, b: 0, c: 0, d: scaleY, tx: 0, ty: 0) * matrix
+        draws += 1
         var out = try PixelBuffer(width: width, height: height)
         let key = asset.id
         if asset.format == .svg {
