@@ -318,13 +318,13 @@ extension SuiteWindow {
                 let state = switcher ?? AppSwitcherState.placeholder(processName: ProcessInfo.processInfo.processName)
                 // The model adds the window's own sidebar and inspector toggles. Below every
                 // step the row takes AppSwitcher.compactSpacing, and when even that crowds
-                // the actions, the current app's item alone.
+                // the actions, Home and the current app's item, or that item alone.
                 let fit = AppSwitcher.toolbarFit(
                     windowWidth: windowWidth, itemCount: state.items.count,
                     documentActions: documentActions.map { toolbarItem($0) }, actions: actions.map { toolbarItem($0) },
                     inspectorWidth: inspectorShown.wrappedValue ? inspectorColumn.ideal : 0, searching: isSearching)
                 AppSwitcher(
-                    items: state.shownItems(everyItem: fit.showsEveryItem), current: state.current,
+                    items: state.shownItems(everyItem: fit.showsEveryItem, home: fit.showsHome), current: state.current,
                     spacing: fit.spacing, onSelect: state.onSelect)
             }
             // The switcher row draws its own capsule; no toolbar glass sits behind it.
