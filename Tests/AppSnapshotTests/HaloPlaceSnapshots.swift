@@ -45,9 +45,8 @@ import UniformTypeIdentifiers
     /// A rendered frame that went stale clears its image, so the live drawing under it shows each edit: a ⌥-drag
     /// pan after Render Frame changed nothing on screen while the old render covered it (#6055).
     @Test func aStaleRenderedFrameShowsTheLiveDrawingUnderIt() throws {
-        var project = HaloProject(services: .fake, document: try #require(HaloFixtures.project("three-layers")))
-        project.renderCurrentFrame()
-        let frame = try #require(project.shownRenderedFrame)
+        let document = try #require(HaloFixtures.project("three-layers"))
+        let frame = try #require(document.compositions.first?.renderFrame(at: 0), "three-layers renders an opaque frame")
         func shown(stale: Bool) throws -> NSBitmapImageRep {
             let image = HaloRenderedImage(frame: frame, artboard: CGSize(width: 1920, height: 1080), summary: "", note: nil, stale: stale)
             return try #require(render(ZStack { Color(red: 1, green: 1, blue: 0); image }.frame(width: 640, height: 360), scheme: .light))

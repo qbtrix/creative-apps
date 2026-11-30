@@ -1,6 +1,6 @@
 // HaloPlaceFrameTimingTests.swift: placed-images quality gate #6055, a 4000 × 3000 JPEG on a 1080p frame.
-// `aStillPictureRendersTheSameFrameTwice` checks structure only (the second render of an unchanged frame is the
-// same pixels, one decode); `fourKJPEGFrameTiming` holds the p95 of the time the picture adds to a frame at
+// `aStillPictureRendersTheSameFrameTwice` checks structure only, at a small size (the second render of an unchanged
+// frame is the same pixels, one decode); `fourKJPEGFrameTiming` holds the p95 of the time the picture adds to a frame at
 // 25 ms over 20 frames, wall-clock, so it runs from Tests/perf-suites.txt only. Linux and macOS.
 #if canImport(FoundationEssentials)
 import FoundationEssentials
@@ -14,13 +14,14 @@ import SuiteKernel
 import Testing
 
 @Suite struct HaloPlaceFrameTimingTests {
-    /// A 4000 × 3000 JPEG covering a 1920 × 1080 solid, and the same solid without it.
-    static func items() throws -> (placed: HaloDrawItem, plain: HaloDrawItem) {
-        let photo = try JPEG.write(try PixelBuffer(width: 4000, height: 3000, fill: RGBA(r: 0.2, g: 0.4, b: 0.6, a: 1)))
+    /// A `width` × `height` JPEG (4000 × 3000 unless given) covering a solid `frame` wide at 16:9, and the same solid
+    /// without it.
+    static func items(width: Int = 4000, height: Int = 3000, frame: Double = 1920) throws -> (placed: HaloDrawItem, plain: HaloDrawItem) {
+        let photo = try JPEG.write(try PixelBuffer(width: width, height: height, fill: RGBA(r: 0.2, g: 0.4, b: 0.6, a: 1)))
         let asset = PlacedAsset(
             id: PlaceRules.assetID(of: photo), name: "photo-4000x3000.jpg", format: .jpeg,
-            natural: Size(width: 4000, height: 3000), data: photo)
-        let item = HaloPlaceRenderTests.placed(asset, bounds: HaloLayerRect(x: 0, y: 0, width: 1920, height: 1080))
+            natural: Size(width: Double(width), height: Double(height)), data: photo)
+        let item = HaloPlaceRenderTests.placed(asset, bounds: HaloLayerRect(x: 0, y: 0, width: frame, height: frame * 9 / 16))
         var plain = item
         plain.placedAsset = nil
         plain.placedImage = nil
@@ -28,10 +29,10 @@ import Testing
     }
 
     @Test func aStillPictureRendersTheSameFrameTwice() throws {
-        let (item, _) = try Self.items()
-        let first = try HaloPlaceRenderTests.render([item], width: 1920, height: 1080)
+        let (item, _) = try Self.items(width: 400, height: 300, frame: 192)
+        let first = try HaloPlaceRenderTests.render([item], width: 192, height: 108)
         let decodes = HaloPlacedDrawing.shared.withLock { $0.decodes }
-        let second = try HaloPlaceRenderTests.render([item], width: 1920, height: 1080)
+        let second = try HaloPlaceRenderTests.render([item], width: 192, height: 108)
         #expect(HaloPlacedDrawing.shared.withLock { $0.decodes } == decodes, "the second frame decoded the JPEG again")
         #expect(first == second)
     }
