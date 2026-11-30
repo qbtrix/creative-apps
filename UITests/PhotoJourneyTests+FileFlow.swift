@@ -3,8 +3,8 @@
 // File > Open Recent ▸ lists Photo's files from the suite's one list (File is opened again, up to three times,
 // while the open's note lands); Logo.png dropped on the canvas shows
 // "Place in Sunset" and lands as a layer "Logo" that one Undo removes; Intro.halo dropped opens in Halo;
-// File > Open In ▸ Library hands the image to Library. The files are dragged from a small window the test
-// runner shows (Journey+FileDrag.swift), each held a second over the canvas before the release, as Flare's
+// File > Open In ▸ Library hands the image to Library (File is opened again, up to three times, until the
+// submenu lists it). The files are dragged from a small window the test runner shows (Journey+FileDrag.swift), each held a second over the canvas before the release, as Flare's
 // and Photo's drop-fit journeys do (without it a drop was sometimes refused, operation 0). The marks are read after the drag returns, about 4 s after the drop,
 // so Photo launches with `-SuiteDropLinger 15` to keep each mark up past its 3 s.
 import XCTest
@@ -80,15 +80,24 @@ final class PhotoFileFlowJourneyTests: XCTestCase {
         XCTAssert(halo.wait(for: .runningForeground, timeout: 30), "Halo didn't open Intro.halo")
         halo.terminate()
         photo.app.activate()
+        XCTAssert(photo.app.wait(for: .runningForeground, timeout: 10), "Photo didn't come back to the front")
 
-        // Step 4: File > Open In ▸ Library: Library imports Sunset.png.
-        file.click()
+        // Step 4: File > Open In ▸ Library: Library imports Sunset.png. Opened right as Photo comes back, the
+        // menu is built before the window's focused value lands, and an open menu doesn't take the update (as
+        // in step 1), so a submenu without Library gets File opened again, as a person would.
         let openIn = file.menuItems["Open In"]
-        XCTAssert(openIn.waitForExistence(timeout: 5), "File has no Open In")
-        XCTAssert(openIn.isEnabled, "Open In is off with Sunset.png open and saved")
-        openIn.hover()
         let library = file.menuItems["Library"]
-        XCTAssert(library.waitForExistence(timeout: 5), "Open In doesn't offer Library")
+        var offered = false
+        for attempt in 0..<3 where !offered {
+            if attempt > 0 { photo.press(.escape); photo.press(.escape); sleep(1) }
+            file.click()
+            XCTAssert(openIn.waitForExistence(timeout: 5), "File has no Open In")
+            guard openIn.isEnabled else { continue }
+            openIn.hover()
+            offered = library.waitForExistence(timeout: 3)
+        }
+        XCTAssert(openIn.isEnabled, "Open In is off with Sunset.png open and saved")
+        XCTAssert(offered, "Open In doesn't offer Library after three openings of File")
         library.click()
         let libraryApp = XCUIApplication(bundleIdentifier: "org.creativesuite.library")
         XCTAssert(libraryApp.wait(for: .runningForeground, timeout: 30), "Open In ▸ Library didn't open Library")
