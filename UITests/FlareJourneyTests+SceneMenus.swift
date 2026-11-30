@@ -3,7 +3,7 @@
 // right-click on Shadow lists Rename, Hide Layer, Lock Layer, Duplicate Layer
 // and Delete Layer; Delete Layer takes Shadow out and ⌘Z brings it back. Hide
 // Layer on Ball flips its eye toggle and is one ⌘Z. A right-click on Scene 1,
-// the only scene, lists Rename and Delete Scene, which is off. One shot per
+// the only scene (on its name text), lists Rename and Delete Scene, which is off. One shot per
 // step, `flare-row-menus-<step>`.
 import XCTest
 
@@ -41,8 +41,12 @@ final class FlareSceneMenuJourneys: XCTestCase {
         XCTAssert(waitFor { eye.label == "Hide Layer" }, "⌘Z left Ball's eye at \(eye.label)")
         flare.shot("row-menus-2-hidden-and-undone")
 
-        // 3. The only scene's menu: Rename, and Delete Scene off.
-        flare.sidebarRow("Scene 1").rightClick()
+        // 3. The only scene's menu: Rename, and Delete Scene off. XCUI reads a SCENES outline row as not
+        // hittable, so the right-click lands on its name text (J16 clicks it the same way).
+        let sceneName = flare.sidebarRow("Scene 1").staticTexts
+            .matching(NSPredicate(format: "label == %@ OR value == %@", "Scene 1", "Scene 1")).firstMatch
+        XCTAssert(sceneName.waitForExistence(timeout: 5), "the sidebar has no Scene 1 name")
+        sceneName.rightClick()
         let deleteScene = flare.app.menuItems["Delete Scene"]
         XCTAssert(deleteScene.waitForExistence(timeout: 5), "Scene 1's menu has no Delete Scene")
         XCTAssert(flare.app.menuItems["Rename"].exists, "Scene 1's menu has no Rename")
