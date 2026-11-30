@@ -130,13 +130,22 @@ private struct InspectorSectionHeader: View {
 public struct InspectorRow<Value: View>: View {
     private let label: String
     private let value: Value
+    private let padding: CGFloat
+    private let alignment: Alignment?
     @State private var hovering = false
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.suiteReduceMotion) private var reduceMotion
 
     public init(_ label: String, @ViewBuilder value: () -> Value) {
+        self.init(label, padding: SuiteSpacing.m, value: value)
+    }
+
+    /// A row on `padding` instead of the usual SuiteSpacing.m, `value` at `alignment` (a tight color row).
+    init(_ label: String, padding: CGFloat, alignment: Alignment? = nil, @ViewBuilder value: () -> Value) {
         self.label = label
         self.value = value()
+        self.padding = padding
+        self.alignment = alignment
     }
 
     public var body: some View {
@@ -152,9 +161,9 @@ public struct InspectorRow<Value: View>: View {
             }
             value
                 .font(SuiteFont.inspectorLabel)
-                .frame(maxWidth: .infinity, alignment: label.isEmpty ? .leading : .trailing)
+                .frame(maxWidth: .infinity, alignment: alignment ?? (label.isEmpty ? .leading : .trailing))
         }
-        .padding(.horizontal, SuiteSpacing.m)
+        .padding(.horizontal, padding)
         .frame(minHeight: SuiteSize.studioRow)
         .background(hovering && isEnabled ? SuiteColor.field : SuiteColor.panelRaised, in: .rect(cornerRadius: SuiteRadius.row))
         .onHover { hovering = $0 }
@@ -239,6 +248,15 @@ public struct InspectorPickerRow<ID: Hashable & Sendable>: View {
     private let label: String
     /// The value menu the row draws on its right: FrameRateMenu's too (#4362).
     let menu: InspectorValueMenu<ID>
+    private var menuID: String?
+
+    /// This row with its menu identified as `id`. An identifier set on the whole row lands on its label first,
+    /// a static text a click doesn't open.
+    public func menuIdentifier(_ id: String) -> InspectorPickerRow {
+        var named = self
+        named.menuID = id
+        return named
+    }
 
     public init(
         _ label: String, options: [InspectorOption<ID>], selection: ID,
@@ -249,7 +267,7 @@ public struct InspectorPickerRow<ID: Hashable & Sendable>: View {
     }
 
     public var body: some View {
-        InspectorRow(label) { menu }
+        InspectorRow(label) { menu.accessibilityIdentifier(menuID ?? "", isEnabled: menuID != nil) }
     }
 }
 

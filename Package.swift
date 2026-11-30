@@ -136,7 +136,7 @@ let package = Package(
     platforms: [.macOS("26.0")],
     products: products,
     dependencies: [
-        .package(url: "https://github.com/qbtrix/creative-core", revision: "836fc2ea11f44653a85e1b79e4f55a5a07ae6d4e"),
+        .package(url: "https://github.com/qbtrix/creative-core", revision: "b8e22f0034658b9816f1fcab756efd0b67d56a5f"),
     ],
     targets: targets
 )

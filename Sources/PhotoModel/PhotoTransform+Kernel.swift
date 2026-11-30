@@ -22,7 +22,8 @@
 // compositor moves the box's pixels over the rest (`boxCut`). Any other drag's
 // frames (`transformPreview(live:)`) draw the rest, then the box's pixels
 // through the draft's matrix region by region (PhotoRenderRoute.swift,
-// bilinear); the exact frame follows at the release. A flip mirrors the box's
+// bilinear, one GPU composite with the layer's blend mode where the route runs
+// `.affine`); the exact frame follows at the release. A flip mirrors the box's
 // pixels in place at once (`boxChanged` again), never a draft, so a small square
 // on a canvas-sized layer stays where it is. Canvas Size is PhotoImageOps'.
 // Linux-safe.
@@ -291,14 +292,14 @@ extension PhotoWorkspace {
 
     /// `transformPreview` for a still frame; for a drag frame (`live`), self with `liveDraft` set, so every route
     /// draws the draft's layer through its matrix on each region and nothing resamples (the exact frame comes
-    /// with the next still one). A masked layer, the identity and a layer without pixels take the still frame.
+    /// with the next still one); a masked layer draws its pixels times its mask, so the mask moves with them, as
+    /// Return takes it (`draftPlacedMask`). The identity and a layer without pixels take the still frame.
     /// A layer that lifts (`liftKey`) never comes here mid-drag: the compositor moves its pixels.
-    /// ponytail: a drag frame resamples the layer in 256 px chunks on the CPU (bilinear, the chunks across the cores); a
-    /// Metal `.affine` kernel is the upgrade for the layers that still can't lift (a blend on the
-    /// layer or on a layer above it).
+    /// A layer that can't lift (a blend on it or on a layer above it) draws through its matrix on the GPU where the
+    /// route runs `.affine`, and in 256 px chunks on the CPU elsewhere (`compositeDraft`).
     func transformPreview(live: Bool) -> PhotoWorkspace {
         guard live, let draft = transformDraft, draft.transform != .identity, let at = index(of: draft.layerID),
-            pixels[draft.layerID] != nil, shownMask(of: layers[at]) == nil
+            pixels[draft.layerID] != nil
         else { return transformPreview }
         var shown = self
         shown.liveDraft = true
