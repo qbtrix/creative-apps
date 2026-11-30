@@ -3,7 +3,8 @@
 // "logo.svg · SVG · 480 × 160", Replace… and Reset Size), each sending one PlaceIntent to the window's `haloPlace`
 // action. Under it the Place row's checkbox, "Into the selected solid" (`halo.inspector.place.fill`), keeps the
 // preference the next File > Place… and drop read: a placed file fills the selected solid. While `help` says why placing can't run, the rows and the checkbox
-// are off with that reason as their tooltip and as a note (`halo.inspector.placeHelp`). Its inputs are values, so
+// are off with that reason as their tooltip and as a note (`halo.inspector.placeHelp`). An SVG with strokes or text
+// gets the Model's `placeNote` under its rows (`halo.inspector.placeNote`): Halo draws its fills only. Its inputs are values, so
 // a snapshot can show any picture; `init(model:)` reads them from the project. Values in, intents out.
 import HaloModel
 import SuiteKernel
@@ -16,11 +17,14 @@ struct HaloPlaceInspector: View {
     let formats: Set<PlacedFormat>
     /// The Model's reason placing can't run (`placeHelp`); nil while it can.
     let modelHelp: String?
+    /// What the picture leaves out (`HaloProject.placeNote`: an SVG's strokes and text); nil when it shows whole.
+    var note: String? = nil
     @Environment(\.haloPlace) private var place
     @AppStorage(HaloPlace.fillKey) private var fill = false
 
     nonisolated static let fillID = "halo.inspector.place.fill"
     nonisolated static let helpID = "halo.inspector.placeHelp"
+    nonisolated static let noteID = "halo.inspector.placeNote"
     /// The Fill checkbox's title, under the row's "Place" label: a preference for the next place, not a command.
     nonisolated static let fillTitle = "Into the selected solid"
 
@@ -36,6 +40,7 @@ struct HaloPlaceInspector: View {
                 PlacedImageRows(asset: asset, formats: formats) { place?($0, false) }
                     .disabled(help != nil)
                     .help(help ?? "The placed file")
+                if let note { InspectorNote(note, kind: .secondary, identifier: Self.noteID) }
             }
             InspectorRow("Place") {
                 Toggle(Self.fillTitle, isOn: $fill)
@@ -52,6 +57,8 @@ struct HaloPlaceInspector: View {
 extension HaloPlaceInspector {
     /// IMAGE for the project's selected layer.
     init(model: HaloProject) {
-        self.init(asset: model.placedSelection?.asset, formats: model.placeFormats, modelHelp: model.placeHelp)
+        let asset = model.placedSelection?.asset
+        self.init(asset: asset, formats: model.placeFormats, modelHelp: model.placeHelp,
+                  note: asset.flatMap(HaloProject.placeNote))
     }
 }
