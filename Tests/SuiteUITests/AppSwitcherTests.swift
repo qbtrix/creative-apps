@@ -8,8 +8,9 @@
 // measured in runs 38897404951, 38938835086 and 38981651490; the toolbar fit
 // leaves Flare's, Halo's, Library's, Design's and the editor gallery's toolbar
 // buttons their room at every width, takes the compact step when no step fits,
-// and shows the current item alone when even that doesn't (the editor gallery
-// at 900 pt, Flare at 1000 pt); the capsule never reaches a neighbour's icon.
+// and, when even that doesn't (the editor gallery at 900 pt, Flare at 1000 pt),
+// shows Home beside the current item, so a narrow window keeps a way back to
+// the home (#4474); the capsule never reaches a neighbour's icon.
 // macOS only.
 import SuiteModel
 import SuiteUI
@@ -183,8 +184,8 @@ import Testing
         let leading = AppSwitcher.toolbarLeading(documentActions: [])
         for width in stride(from: SuiteSize.windowMinimum.width, through: 1600, by: SuiteSpacing.s) {
             let chosen = homeFit(width)
-            guard chosen.showsEveryItem else { continue }
-            let end = AppSwitcher.rowEnd(windowWidth: width, spacing: chosen.spacing, itemCount: 6, leading: leading)
+            let shown = chosen.showsEveryItem ? 6 : AppSwitcher.collapsedItemCount
+            let end = AppSwitcher.rowEnd(windowWidth: width, spacing: chosen.spacing, itemCount: shown, leading: leading)
             #expect(end <= width - inspector - AppSwitcher.trailingClearance, "at \(width) pt the row ends at \(end)")
         }
     }
@@ -209,10 +210,13 @@ import Testing
                 == SwitcherToolbarFit(spacing: 32, showsEveryItem: false))
     }
 
-    @Test func givingWayKeepsTheCurrentItem() {
+    @Test func givingWayKeepsHomeAndTheCurrentItem() {
         let state = AppSwitcherState.placeholder(processName: "LibraryApp")
         #expect(state.shownItems(everyItem: true).map(\.id) == ["home", "flare", "design", "photo", "library", "halo"])
-        #expect(state.shownItems(everyItem: false).map(\.id) == ["library"])
+        // Photo's 1000 pt window with its inspector gave way to Photo alone: no way back to the home (#4474).
+        #expect(state.shownItems(everyItem: false).map(\.id) == ["home", "library"])
+        #expect(AppSwitcherState.placeholder(processName: "PhotoApp").shownItems(everyItem: false).map(\.id) == ["home", "photo"])
+        #expect(AppSwitcher.collapsedItemCount == 2)
         // With no current app, the first item keeps the row (and `suite.switcher`) on screen.
         #expect(AppSwitcherState.placeholder(processName: "xctest").shownItems(everyItem: false).map(\.id) == ["home"])
         let empty = AppSwitcherState(items: [], current: nil, onSelect: { _ in })
@@ -225,7 +229,7 @@ import Testing
             for width in stride(from: SuiteSize.windowMinimum.width, through: 1600, by: SuiteSpacing.s) {
                 let chosen = fit(name, width)
                 let label = "\(name) at \(width) pt"
-                let shown = chosen.showsEveryItem ? 6 : 1
+                let shown = chosen.showsEveryItem ? 6 : AppSwitcher.collapsedItemCount
                 #expect(fits(name, width: width, spacing: chosen.spacing, items: shown), "\(label)")
                 if chosen.showsEveryItem, let wider = AppSwitcher.spacingSteps.last(where: { $0 > chosen.spacing }) {
                     // The widest step that fits.

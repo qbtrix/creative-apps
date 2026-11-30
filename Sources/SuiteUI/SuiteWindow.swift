@@ -47,7 +47,7 @@
 // the row leaves the sidebar toggle, document actions, title, actions and
 // inspector toggle their room and none of them goes into the toolbar's
 // overflow; in a crowded toolbar the row narrows to its compact step, and
-// when even that doesn't fit it shows the current app's item alone.
+// when even that doesn't fit it shows Home and the current app's item.
 import SwiftUI
 
 public struct SuiteWindow<Sidebar: View, Content: View, Inspector: View>: View {
@@ -318,7 +318,7 @@ extension SuiteWindow {
                 let state = switcher ?? AppSwitcherState.placeholder(processName: ProcessInfo.processInfo.processName)
                 // The model adds the window's own sidebar and inspector toggles. Below every
                 // step the row takes AppSwitcher.compactSpacing, and when even that crowds
-                // the actions, the current app's item alone.
+                // the actions, Home and the current app's item.
                 let fit = AppSwitcher.toolbarFit(
                     windowWidth: windowWidth, itemCount: state.items.count,
                     documentActions: documentActions.map { toolbarItem($0) }, actions: actions.map { toolbarItem($0) },

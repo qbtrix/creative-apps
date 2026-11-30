@@ -16,9 +16,10 @@
 // window's own controls, the shown inspector's column and an open search
 // field (#3356, #3357), and a safety margin. When even the compact row would
 // crowd the actions (the editor gallery at 900 pt, Flare at 1000 pt, run
-// 38981651490), the row gives way further and shows the current app's item
-// alone (`AppSwitcherState.shownItems`): `suite.switcher` stays, with the
-// current app selected, and no action goes into the overflow. The capsule narrows with the step (`capsuleWidth(spacing:)`, and at the compact
+// 38981651490), the row gives way further and shows Home and the current
+// app's item (`AppSwitcherState.shownItems`, `collapsedItemCount`):
+// `suite.switcher` stays, with the current app selected, a way back to the
+// home stays (#4474), and no action goes into the overflow. The capsule narrows with the step (`capsuleWidth(spacing:)`, and at the compact
 // step `capsuleHeight(spacing:)` too) so it never reaches a neighbour's icon. An item
 // that can't switch yet is disabled and its tooltip says why after the app's
 // name and shortcut ("Design (⌃⌘2)", then the reason on a new line); the current
@@ -116,8 +117,12 @@ public struct AppSwitcher: View {
     /// The last step, below `switcherSpacingMinimum`: a tool button's width,
     /// so each item stays a full-size click target. The row takes it when no
     /// step of `spacingSteps` fits (Design's eight commands at 1024 pt); it is
-    /// the narrowest the row gets, and below it the current item shows alone.
+    /// the narrowest the row gets, and below it only Home and the current item show.
     nonisolated public static let compactSpacing: CGFloat = SuiteSize.toolButton
+
+    /// How many items the row keeps when it gives way: Home and the current
+    /// app's (`AppSwitcherState.shownItems`).
+    nonisolated public static let collapsedItemCount = 2
 
     /// The toolbar width one icon-only button takes: its share of its glass
     /// group (measured 36 to 37.5 pt in runs 38897404951 and 38938835086).
@@ -193,10 +198,10 @@ public struct AppSwitcher: View {
     /// How the row fits a toolbar: the widest of `spacingSteps` whose row of
     /// `itemCount` items ends before the trailing room (`rowEnd` ≤ windowWidth
     /// − `toolbarTrailing`); else `compactSpacing` with every item if that
-    /// fits; else the current item alone at `compactSpacing`, so the switcher
+    /// fits; else Home and the current item at `compactSpacing`, so the switcher
     /// gives way and no toolbar action goes into the overflow (the editor
     /// gallery at 900 pt, run 38981651490). Before the window is measured
-    /// (width 0) nothing fits, so it is the current item alone too.
+    /// (width 0) nothing fits, so it is Home and the current item too.
     /// `inspectorWidth` and `searching` pass to `toolbarTrailing`.
     nonisolated public static func toolbarFit(
         windowWidth: CGFloat, itemCount: Int, documentActions: [SwitcherToolbarItem], actions: [SwitcherToolbarItem],
@@ -291,12 +296,13 @@ public struct AppSwitcherState: Sendable {
 
 extension AppSwitcherState {
     /// The items the row shows: every one, or, when the toolbar has no room
-    /// for them (`SwitcherToolbarFit.showsEveryItem` false), the current
-    /// app's alone, or the first item when none is current.
+    /// for them (`SwitcherToolbarFit.showsEveryItem` false), Home and the
+    /// current app's, so a narrow window keeps its way back to the home
+    /// (#4474), or the first item when neither is there.
     public func shownItems(everyItem: Bool) -> [AppSwitcherItem] {
         guard !everyItem else { return items }
-        if let shown = items.first(where: { $0.id == current }) { return [shown] }
-        return Array(items.prefix(1))
+        let kept = items.filter { $0.id == "home" || $0.id == current }
+        return kept.isEmpty ? Array(items.prefix(1)) : kept
     }
 
     /// Why the placeholder's items can't switch yet.

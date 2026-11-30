@@ -1,6 +1,8 @@
 // SuiteAppSwitcherSnapshots.swift: the app switcher row (AppSwitcher) with
 // Design current, in Light and Dark. Writes suiteui-app-switcher-light.png and
-// suiteui-app-switcher-dark.png for review. Then a pixel check that the glass
+// suiteui-app-switcher-dark.png for review, and the row given way in a
+// crowded toolbar (Home and Photo at the compact step, #4474) as
+// suiteui-app-switcher-collapsed-light/dark.png. Then a pixel check that the glass
 // capsule draws only behind the current item: the row drawn with Design
 // current differs from the row with no current item only inside Design's cell
 // (the capsule overhangs the 80 pt cell by 5 pt a side; 2 more for its rim),
@@ -18,6 +20,14 @@ import Testing
         try snapshot(
             AppSwitcher(items: state.items, current: "design", onSelect: { _ in }),
             name: "suiteui-app-switcher-\(scheme.name)", scheme: scheme)
+    }
+    let photo = AppSwitcherState.placeholder(processName: "PhotoApp")
+    for scheme in [ColorScheme.light, .dark] {
+        try snapshot(
+            AppSwitcher(
+                items: photo.shownItems(everyItem: false), current: photo.current,
+                spacing: AppSwitcher.compactSpacing, onSelect: { _ in }),
+            name: "suiteui-app-switcher-collapsed-\(scheme.name)", scheme: scheme)
     }
 }
 
