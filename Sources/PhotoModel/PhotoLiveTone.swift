@@ -4,7 +4,8 @@
 // .writeToned`, the app's Metal `display_tone`) and a backend that runs one over a surface (CoreRender's
 // `ToneRendering`), a region is drawn from `liveStack()`: the pixel layers under the lowest visible adjustment
 // layer, composited from resident tiles and kept per region in `PhotoCompositeCache` until one of them changes;
-// then the layers above it bottom-up, an adjustment layer as one program pass (composited back onto the picture
+// then the layers above it bottom-up, drawn on the region's own copy of that base (the dispatcher's `copied`, a
+// GPU blit with no wait, never a tone pass that waits on the GPU), an adjustment layer as one program pass (composited back onto the picture
 // with its blend mode and opacity when those aren't normal and 1) and a pixel layer as one batched composite;
 // then the adjustment layers at the top (normal, opacity 1) and the image's adjustments, folded into the one
 // program the target writes the picture through. A whole-image slider step is that write over the cached
@@ -16,11 +17,12 @@
 // draws over a margin of the unsharp's reach, then is sharpened and cropped. With no adjustment layer the
 // sharpened base is what the cache keeps, so a slider step still draws over kept pixels. `liveStack` is nil,
 // and the region takes the dispatcher route, when the image's Blur is on (it reads neighbours), when a visible
-// layer has an enabled mask, when a layer's opacity is outside 0...1, or when the services' adjustment layers
+// layer other than a drag frame's draft has an enabled mask, when a layer's opacity is outside 0...1, or when the services' adjustment layers
 // are not the live ones. The dispatcher route keeps its own base per region in the same `PhotoCompositeCache`
 // (`composite`): the layers the stack still shares, from the bottom, with the last render, so a Move,
 // transform, opacity or visibility step composites the changed layer and the ones above it, not a hundred
-// layers. Linux-safe.
+// layers. The same cache keeps a Free Transform drag's draft source on the GPU (`draftSource`), uploaded once per
+// draft and released by the still frame after the drag. Linux-safe.
 import CoreRaster
 import CoreRender
 import SuiteImaging
@@ -68,7 +70,7 @@ extension PhotoWorkspace {
         guard shown.allSatisfy({ (0...1).contains(Float($0.opacity)) }) else { return nil }  // render-contract: cpu-op layer-opacity-range
         var operations: [PhotoLayer.ID: [ToneProgram.Operation]] = [:]
         for layer in shown {
-            guard shownMask(of: layer) == nil else { return nil }  // render-contract: cpu-op masked-layer
+            guard shownMask(of: layer) == nil || layer.id == liveDraftLayer else { return nil }  // render-contract: cpu-op masked-layer
             guard case .adjustment(var settings) = layer.kind else { continue }
             settings.apply(.setEnabled(.blur, false))  // a layer never blurs (LiveAdjustmentLayering)
             operations[layer.id] = settings.toneOperations ?? []
@@ -128,7 +130,7 @@ extension PhotoWorkspace {
         defer { if picture != base { dispatcher.release(picture) } }
         /// The picture as a surface of this region's own, never the cached base.
         func owned() throws {
-            if picture == base { picture = try tone.adjusted(base, tone: ToneProgram([])) }
+            if picture == base { picture = try dispatcher.copied(base) }
         }
         PhotoRenderCount.layers(stack.steps.count)
         for step in stack.steps {
@@ -146,7 +148,7 @@ extension PhotoWorkspace {
             case .pixels(let layer):
                 try owned()
                 if layer.id == liveDraftLayer, let draft = transformDraft, let tiled = pixels[layer.id] {
-                    try compositeDraft(draft, tiled, of: layer, onto: &picture, at: work, on: dispatcher)
+                    try compositeDraft(draft, tiled, of: layer, onto: &picture, at: work, on: dispatcher, cache: cache)
                 } else {
                     try dispatcher.composite(residentSteps([layer], in: work, resident: resident), onto: &picture)
                 }
@@ -165,10 +167,10 @@ extension PhotoWorkspace {
 /// (`surface`); the dispatcher route keeps the layers the stack still shares, from the bottom, with the last
 /// render, as a surface on a GPU backend or as the pixels themselves on the CPU, whose backend lives one render,
 /// and hands back a copy to draw on (`composite`). A region is kept under its layers' key (the layer, its pixels
-/// and its mask, whose comparison is quick on shared storage); the live route's regions all share one key, and
-/// keeping one under a new key releases every region kept under another. Thread-safe: bands and tiles render in
-/// parallel, and a kept surface is copied or released only under the lock.
-/// ponytail: the kept regions are one picture's worth of memory (about 265 MB at 8K); cap them if a profile shows it.
+/// and its mask, whose comparison is quick on shared storage); the live route keeps the regions of its latest two
+/// keys, so a lift's base and the whole picture, alternating press by press, both stay kept. A redraw of every
+/// tile keeps them too unless the canvas size changed (`keep(width:height:)`). Thread-safe: bands and tiles
+/// render in parallel, and a kept surface is copied or released only under the lock.
 public final class PhotoCompositeCache: Sendable {
     struct LayerKey: Equatable, Sendable {
         let layer: PhotoLayer
@@ -204,14 +206,42 @@ public final class PhotoCompositeCache: Sendable {
         let pixels: PixelBuffer
     }
 
+    /// A drag frame's draft source (`draftSource`): the layer, the part of its pixels and how often it is halved
+    /// (`restLevel` for the layer's pixels outside the part, which the frame draws as they are).
+    struct DraftKey: Equatable, Sendable {
+        let layer: PhotoLayer.ID
+        let part: PixelRect
+        let pixels: TiledPixels
+        /// The layer's shown mask, multiplied into the source; nil without one.
+        let mask: TiledPixels?
+        let level: Int
+        static let restLevel = -1
+    }
+
+    /// A draft source's surface and where its pixel (0, 0) lies in the layer; nil when it has nothing painted.
+    typealias Placed = (surface: RenderSurface, x: Int, y: Int)
+
+    private struct DraftSource: Sendable {
+        let key: DraftKey
+        let surface: RenderSurface?
+        let x: Int, y: Int
+        let backend: any RenderBackend
+    }
+
     private let entries = Mutex<[PixelRect: Entry]>([:])
+    /// The live route's regions under the key before `entries`' (`surface`), so a gesture that alternates two
+    /// pictures (a lift's base at each press, the whole stack at each release) finds both kept.
+    private let older = Mutex<[PixelRect: Entry]>([:])
+    /// The canvas size the kept regions belong to (`keep(width:height:)`).
+    private let size = Mutex<[Int]>([])
+    private let drafts = Mutex<[DraftSource]>([])
     private let buffers = Mutex<[PixelRect: Pixels]>([:])
     private let makes = Mutex(0)
 
     public init() {}
 
     /// Regions kept.
-    public var count: Int { entries.withLock { $0.count } + buffers.withLock { $0.count } }
+    public var count: Int { entries.withLock { $0.count } + older.withLock { $0.count } + buffers.withLock { $0.count } }
     /// Composites made so far (a region not kept, or kept under other layers).
     public var made: Int { makes.withLock { $0 } }
 
@@ -248,7 +278,9 @@ public final class PhotoCompositeCache: Sendable {
             return (try dispatcher.surface(held.pixels), held.key.count)
         }
         let last = entries.withLock { $0[rect]?.stack } ?? buffers.withLock { $0[rect]?.stack }
-        let laid = Self.shared(stack, with: last)
+        // Nothing shared keeps the whole stack, as the first render does: an empty base would serve every render.
+        let shared = Self.shared(stack, with: last)
+        let laid = shared == 0 ? stack.count : shared
         let made = try make(laid)
         makes.withLock { $0 += 1 }
         PhotoRenderCount.base(made: true)
@@ -271,30 +303,98 @@ public final class PhotoCompositeCache: Sendable {
     }
 
     /// The kept composite of `rect` under `key` on `backend`, else `make()`'s, kept. The cache owns it: the
-    /// caller never releases it.
+    /// caller never releases it. Two keys stay kept, the latest and the one before it: a region found under the
+    /// older one makes it the latest again, and a new key drops the regions of the older one.
+    /// ponytail: two pictures' worth of regions while a gesture alternates them (about 530 MB at 8K); one key's
+    /// worth otherwise.
     func surface(_ rect: PixelRect, key: Key, on backend: any RenderBackend,
                  make: () throws -> RenderSurface) throws -> RenderSurface {
-        if let held = entries.withLock({ $0[rect] }), held.key == key, held.backend.name == backend.name { return held.surface }
+        let found: RenderSurface? = entries.withLock { entries in
+            older.withLock { older in
+                let fits = { (held: Entry?) in held?.key == key && held?.backend.name == backend.name }
+                if fits(entries[rect]) { return entries[rect]?.surface }
+                guard fits(older[rect]) else { return nil }
+                swap(&entries, &older)
+                return entries[rect]?.surface
+            }
+        }
+        if let found { return found }
         let made = try make()
         makes.withLock { $0 += 1 }
         let stale: [Entry] = entries.withLock { entries in
-            let old = entries.filter { $0.key == rect || $0.value.key != key || $0.value.backend.name != backend.name }
-            for rect in old.keys { entries[rect] = nil }
-            entries[rect] = Entry(key: key, surface: made, backend: backend)
-            return Array(old.values)
+            older.withLock { older in
+                let fits = { (held: Entry) in held.key == key && held.backend.name == backend.name }
+                var stale: [Entry] = []
+                // The latest other key's regions step down to `older`; the ones under neither key go.
+                if let previous = entries.values.first(where: { !fits($0) }) {
+                    let steps = { (held: Entry) in held.key == previous.key && held.backend.name == previous.backend.name }
+                    stale += older.values
+                    older = entries.filter { steps($0.value) }
+                    stale += entries.values.filter { !fits($0) && !steps($0) }
+                    entries = entries.filter { fits($0.value) }
+                }
+                if let held = entries[rect] { stale.append(held) }
+                entries[rect] = Entry(key: key, surface: made, backend: backend)
+                return stale
+            }
         }
         for entry in stale { entry.backend.release(entry.surface) }
         return made
     }
 
+    /// The source a drag frame composites the draft from on `backend`: kept under `key` for every frame of the
+    /// draft, else `make()`'s (made under the lock, so parallel regions upload it once). A key for another layer,
+    /// part or pixels releases the sources kept for the old one; the levels of one draft, and the rest of the
+    /// layer outside its box, stay side by side.
+    func draftSource(_ key: DraftKey, on backend: any RenderBackend, make: () throws -> Placed?) throws -> Placed? {
+        var stale: [DraftSource] = []
+        defer { for old in stale { old.surface.map(old.backend.release) } }
+        return try drafts.withLock { drafts in
+            func placed(_ held: DraftSource) -> Placed? { held.surface.map { ($0, held.x, held.y) } }
+            if let held = drafts.first(where: { $0.key == key && $0.backend.name == backend.name }) { return placed(held) }
+            let same = { (old: DraftSource) in
+                old.key.layer == key.layer && old.key.part == key.part && old.key.pixels == key.pixels && old.backend.name == backend.name
+            }
+            stale = drafts.filter { !same($0) }
+            drafts.removeAll { !same($0) }
+            let made = try make()
+            let held = DraftSource(key: key, surface: made?.surface, x: made?.x ?? 0, y: made?.y ?? 0, backend: backend)
+            drafts.append(held)
+            return placed(held)
+        }
+    }
+
+    /// Releases the drag frames' draft sources: the drag is over.
+    public func removeDraftSources() {
+        let all = drafts.withLock { drafts -> [DraftSource] in
+            defer { drafts = [] }
+            return drafts
+        }
+        for old in all { old.surface.map(old.backend.release) }
+    }
+
     /// Releases every kept region.
     public func removeAll() {
+        removeDraftSources()
         buffers.withLock { $0 = [:] }
-        let all = entries.withLock { entries -> [Entry] in
-            defer { entries = [:] }
-            return Array(entries.values)
+        let all = entries.withLock { entries in
+            older.withLock { older -> [Entry] in
+                defer { (entries, older) = ([:], [:]) }
+                return Array(entries.values) + Array(older.values)
+            }
         }
         for entry in all { entry.backend.release(entry.surface) }
+    }
+
+    /// Releases every kept region unless they belong to a `width` x `height` canvas: a new size cuts new regions.
+    /// A redraw of every tile at the same size keeps them, so the picture under a lift, drawn whole at each press,
+    /// and the release's whole picture find what the other left (#6038).
+    public func keep(width: Int, height: Int) {
+        let changed = size.withLock { size in
+            defer { size = [width, height] }
+            return size != [width, height]
+        }
+        if changed { removeAll() }
     }
 
     deinit { removeAll() }
