@@ -12,7 +12,7 @@
 // keys held (DragModifiers) and the zoom, and, while they last, AppKit's mouse
 // event coalescing is off so every pointer sample arrives; StrokePacer (SuiteUI's pacer) hands
 // them to the workspace as they come, at most twice a display frame, and each
-// apply starts the picture's render at once. A brush, eraser, clone or heal
+// apply starts the picture's render at once, as a drag's release does. A brush, eraser, clone or heal
 // stroke draws on LiveStroke's LiveCopy and comes back once, at its end or before
 // any other intent, so drawing never re-runs the panels; a Free Transform
 // handle drag or row scrub runs on LiveTransformCopy the same way. Its workspace runs on
@@ -128,12 +128,12 @@ struct PhotoWindow: View {
         // Every facet but the options: an option step re-runs only the views that show options.
         let _ = session.workspace(reading: .document, .tool, .adjust, .history, .status, .canvas, .file)
         PhotoEditor(
-            model: model, tiles: renderer.tiles, renderMilliseconds: renderer.milliseconds,
-            renderBackend: renderer.backend, note: renderer.failure ?? note, zoom: zoom, onViewport: viewportChanged, onZoom: setZoom, perform: perform,
+            model: model, tiles: renderer.tiles, note: renderer.failure ?? note, zoom: zoom, onViewport: viewportChanged, onZoom: setZoom, perform: perform,
             straighten: straightenDraft)
             .environment(session)
             .environment(\.photoDragLine, dragLine)
             .environment(\.photoLiveTransform, liveTransform)
+            .environment(\.photoRenderReadout, renderer)
             .focusedSceneValue(\.photoMenu, PhotoMenu(model: model, isPresenting: isPresenting, perform: perform))
             .onChange(of: model.revision) { renderer.show(model) }
             .onAppear { if let rendering { renderer.follow(rendering) { renderer.show(model) } } }
@@ -142,10 +142,12 @@ struct PhotoWindow: View {
                 fitPending = true
                 fit()
             }
-            // The status line's message goes 4 s after it appears; a new message restarts the wait.
+            // The status line's message goes 4 s after it appears (`-PhotoStatusSeconds <n>` holds it longer, for
+            // journeys whose drag returns after 4 s); a new message restarts the wait.
             .task(id: model.statusMessage) {
                 guard model.statusMessage != nil else { return }
-                do { try await Task.sleep(for: .seconds(4)) } catch { return }
+                let hold = UserDefaults.standard.double(forKey: "PhotoStatusSeconds")
+                do { try await Task.sleep(for: .seconds(hold > 0 ? hold : 4)) } catch { return }
                 takeStroke()
                 model.clearStatus()
             }
@@ -210,6 +212,7 @@ struct PhotoWindow: View {
     }
 
     func perform(_ intent: PhotoIntent) {
+        let shown = model.revision
         // Drag samples still waiting for the display frame land first, then a live stroke goes back.
         if case .drag = intent {} else {
             pacer.flush()
@@ -266,6 +269,9 @@ struct PhotoWindow: View {
             NSEvent.isMouseCoalescingEnabled = true
             pacer.stop()
             model.endDrag()
+            // The release's picture starts at once, as a sample's does: until SwiftUI's next pass reaches
+            // `.onChange` no render is in flight, so a drag whose press already drained would read as settled.
+            if model.revision != shown { renderer.show(model) }
         case .toolOption(let edit): model.setToolOption(edit)
         case .bucketOption(let edit): model.setBucketOption(edit)
         case .gradientOption(let intent): model.runGradientOption(intent)

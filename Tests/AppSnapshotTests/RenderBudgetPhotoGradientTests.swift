@@ -8,9 +8,8 @@
 // canvas shows only the drag's line (PhotoCanvasOverlay) and no pixel
 // changes, so PhotoEditor's body (a debug-only counter) runs at most 3 times
 // (target 0) and the workspace's revision doesn't move; the gradient's pixels
-// land on release. `gradientDragTiming` prints the step p95 (budget 8 ms) and
-// asserts nothing on time until the supervisor lists it in
-// Tests/perf-suites.txt. Nested in BodyCountSuites, as every suite that reads
+// land on release. `gradientDragTiming` gates the step p95 (budget 8 ms) in the
+// perf nightly; Tests/perf-suites.txt keeps it off the merge gate. Nested in BodyCountSuites, as every suite that reads
 // a body counter is. macOS only.
 #if canImport(AppKit)
 import AppKit
@@ -36,9 +35,8 @@ extension BodyCountSuites {
 
         @Test(.timeLimit(.minutes(2))) func gradientDragTiming() async throws {
             let drag = try await Self.run()
-            // Print-only until the supervisor lists this test in Tests/perf-suites.txt: a step-time
-            // assertion in the gate can go red on a loaded runner. Budget p95 8 ms.
-            print("RENDER-BUDGET photo gradient drag p95 \(String(format: "%.2f", drag.step.p95)) ms (budget 8, target 8)")
+            // Runs in the perf nightly only (Tests/perf-suites.txt): a step time can go red on a loaded runner.
+            expectP95(drag.step, atMost: 8, target: 8)
             #expect(drag.dragging, "the window's workspace had no gradient drag under way: \(drag.step)")
         }
 

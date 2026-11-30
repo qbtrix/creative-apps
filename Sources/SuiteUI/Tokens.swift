@@ -121,10 +121,12 @@ public enum SuiteSize {
     /// frame. The inspector sits in that column, and the column measured the
     /// content frame's minimum plus the inspector's minimum plus an 8 pt
     /// divider: 648 pt for a 440 pt minimum, in every window from 900 to
-    /// 1000 pt wide (#933; 708 for #579's 480 and 220). SuiteWindow sizes its
-    /// content frame this much under the content sizes, so the column comes
-    /// out at contentMinimum and the three columns fit windowMinimum.
-    public static let detailInspectorAllowance: CGFloat = inspectorWidth.min + 8
+    /// 1000 pt wide (#933; 708 for #579's 480 and 220). At windowMinimum
+    /// itself the split view still came out 8 pt wider than the window and
+    /// sat 4 pt past each edge (#2042), so the allowance is 8 pt more again.
+    /// SuiteWindow sizes its content frame this much under the content sizes,
+    /// so the three columns fit windowMinimum.
+    public static let detailInspectorAllowance: CGFloat = inspectorWidth.min + 16
     public static let windowMinimum = CGSize(
         width: sidebarWidth.ideal + contentMinimum.width + inspectorWidth.ideal, height: 560)
     public static let windowLaunch = CGSize(
@@ -165,6 +167,13 @@ public enum SuiteSize {
     public static let capsTracking: CGFloat = 0.7
     public static let studioRow: CGFloat = 28
     public static let studioTick: CGFloat = 2
+    /// The tool options bar (ToolOptionsBar): its fixed height, one Studio row
+    /// with `s` above and below, so the canvas never moves as tools change;
+    /// and the narrowest cell a control gets in it.
+    public static let toolOptionsBar: CGFloat = studioRow + 2 * SuiteSpacing.s
+    public static let toolOptionsCell: CGFloat = 150
+    /// One choice chip in a ToolOptionsBar's single row of chips (ChoiceChips).
+    public static let toolOptionsChip: CGFloat = 76
     /// The curve editor (CurveEditor): its height, a handle, the handle's hit
     /// target and the preview dot.
     public static let curveEditor: CGFloat = 180

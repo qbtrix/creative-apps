@@ -13,7 +13,7 @@
 // When the photo doesn't open, the failure says why: the app's state and
 // windows, its status message, and the frames of a Photo crash report
 // written meanwhile. Then it drives, about 3 s each: the Levels Black slider,
-// the Hue slider, the Move tool across the canvas, a scroll-wheel pan at
+// the Hue slider, after a Free Transform drag of the pasted photo, normal and Multiply, the Move tool across the canvas, a scroll-wheel pan at
 // 300%, ⌘= / ⌘− zoom steps, then text-layers' two: key repeats into a Type
 // tool box and, once Return adds the layer, a drag of its Size field. Pinch
 // isn't driven: XCUITest on macOS can't make a magnify gesture, so the zoom
@@ -47,6 +47,8 @@ final class PhotoRealPerfJourneyTests: XCTestCase {
         print("realperf photo \(backend): status line reads \(drew.isEmpty ? "(unreadable)" : drew)")
         XCTAssert(drew.isEmpty || drew.hasPrefix(status), "-suite.rendering \(backend) drew on \(drew), not \(status)")
         guard let pid = photo.pid(of: "Photo") else { return XCTFail("no running Photo from .build/realperf (scripts/ui-test perf makes it)") }
+        // First, while the image's adjustments are at identity: a slider step ⌘Z hasn't caught yet would stop the lift.
+        transform(photo, backend: backend, pid: pid)
 
         for (label, title) in [("levels", "Black"), ("hue-sat", "Hue")] {
             let slider = photo.app.sliders[title]
@@ -77,6 +79,46 @@ final class PhotoRealPerfJourneyTests: XCTestCase {
             Journey.repeatFor(seconds: 3) { step in photo.press(character: step.isMultiple(of: 2) ? "-" : "=", .command) }
         }
         text(photo, backend: backend, pid: pid)
+    }
+
+    /// transform (#6206): the whole 8K photo pasted as a layer and Free Transform dragged, then the same
+    /// drag with the layer set to Multiply, which can't lift. Each sample must show the drag as a GPU
+    /// transform (no per-step resample); ⌘Z puts the blend back.
+    @MainActor private func transform(_ photo: Journey, backend: String, pid: pid_t) {
+        for key in ["a", "c", "v", "d"] { photo.press(character: key, .command) }
+        guard photo.app.staticTexts["Pasted Layer"].waitForExistence(timeout: 30) else {
+            return XCTFail("\(backend): the 8K paste made no Pasted Layer")
+        }
+        photo.element("suite.tools").buttons["Select"].click()
+        freeTransformDrag(photo, label: "\(backend) transform drag", pid: pid)
+        // A blended layer can't lift: its drag frame is one GPU composite over the region's base (#6206 box 7).
+        let picker = photo.inspectorMenu("photo.layer.blend", label: "Blend Mode")
+        guard picker.waitForExistence(timeout: 5) else { return XCTFail("\(backend): no Blend Mode menu (photo.layer.blend)") }
+        picker.click()
+        guard photo.chooseShownMenuItem("Multiply") else { return XCTFail("\(backend): the Blend Mode menu has no Multiply") }
+        freeTransformDrag(photo, label: "\(backend) blended transform drag", pid: pid)
+        photo.press(character: "z", .command)
+    }
+
+    /// Edit > Free Transform, its bottom-right handle dragged in and back, then Escape drops the draft.
+    @MainActor private func freeTransformDrag(_ photo: Journey, label: String, pid: pid_t) {
+        let edit = photo.app.menuBars.firstMatch.menuBarItems["Edit"]
+        edit.click()
+        edit.menus.firstMatch.children(matching: .menuItem)["Free Transform"].click()
+        let box = photo.element("photo.canvas.transform-box")
+        guard box.waitForExistence(timeout: 10) else { return XCTFail("\(label): Free Transform put no box on the canvas") }
+        // The 8K paste and the draft's first picture settle first, so the sample holds only the drag.
+        _ = XCTWaiter.wait(for: [XCTestExpectation(description: "settle")], timeout: 15)
+        let corner = box.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 1))
+        // The handles feed no probe series (only the viewport's own drag does), so the round trip is report-only.
+        photo.health(label, pid: pid, series: nil) {
+            for offset in [CGVector(dx: -300, dy: -170), CGVector(dx: -40, dy: -20)] {
+                corner.click(forDuration: 0.05, thenDragTo: corner.withOffset(offset),
+                             withVelocity: XCUIGestureVelocity(400), thenHoldForDuration: 0.05)
+            }
+            return []
+        }
+        photo.press(.escape)
     }
 
     /// text-layers (#5951): a Type tool box on the 8K photo takes key repeats, then Return adds the layer

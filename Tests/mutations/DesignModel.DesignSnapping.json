@@ -2,22 +2,22 @@
   {
     "label": "snapCandidates: the hidden check dropped, so Hidden is a candidate",
     "file": "Sources/SuiteKernel/Snap/Snapping.swift",
-    "find": "guard !seen.contains(node.id), !tree.isEffectivelyHidden(node.id) else { return }",
-    "replace": "guard !seen.contains(node.id) else { return }",
+    "find": "guard !seen.contains(node.id), !hidden.contains(node.id), !underMoving.contains(node.id) else { return }",
+    "replace": "guard !seen.contains(node.id), !underMoving.contains(node.id) else { return }",
     "tests": "DesignSnapCandidateTests"
   },
   {
     "label": "snapCandidates: the moving subtree kept (only the moving ids skipped)",
     "file": "Sources/SuiteKernel/Snap/Snapping.swift",
-    "find": "!(tree.ancestors(of: node.id) ?? []).contains(where: movingIDs.contains) else { return }",
-    "replace": "true else { return }",
+    "find": "guard !seen.contains(node.id), !hidden.contains(node.id), !underMoving.contains(node.id) else { return }",
+    "replace": "guard !seen.contains(node.id), !hidden.contains(node.id), !movingIDs.contains(node.id) else { return }",
     "tests": "DesignSnapCandidateTests"
   },
   {
     "label": "snapCandidates: a locked layer is dropped",
     "file": "Sources/SuiteKernel/Snap/Snapping.swift",
-    "find": "guard !seen.contains(node.id), !tree.isEffectivelyHidden(node.id) else { return }",
-    "replace": "guard !seen.contains(node.id), !tree.isEffectivelyHidden(node.id), !tree.isEffectivelyLocked(node.id) else { return }",
+    "find": "guard !seen.contains(node.id), !hidden.contains(node.id), !underMoving.contains(node.id) else { return }",
+    "replace": "guard !seen.contains(node.id), !hidden.contains(node.id), !underMoving.contains(node.id), !tree.isEffectivelyLocked(node.id) else { return }",
     "tests": "DesignSnapCandidateTests"
   },
   {

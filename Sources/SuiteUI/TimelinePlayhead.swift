@@ -7,9 +7,12 @@
 // part (TimelinePlayheadGrab.grounds);
 // the keys at the playhead on the visible rows in stateKeyed, so no lane
 // redraws for it either. The pill and a 16 pt band down the line grab it
-// (TimelinePlayheadGrab); a drag scrubs through TimelineScrubSender, which
+// (TimelinePlayheadGrab), less the token of each key at the playhead, which
+// the lane's own key drag takes; a drag scrubs through TimelineScrubSender, which
 // the ruler's drag uses too and which calls onScrub only when the frame
-// changes (#1297). With a work area, the lanes before its first tick and
+// changes (#1297) and, under a probe host, records each step as a
+// `ruler-scrub` sample, so a sweep that starts on the pill is timed too. The pill labels itself with its text and,
+// like the ruler, takes activation clicks under `timelineTakesActivationClicks`. With a work area, the lanes before its first tick and
 // after its last are dimmed to 60 % here (laneBed at 40 % over them,
 // TimelinePlayheadGrab.dims), so no lane redraws when it moves. Equatable
 // without its closure, so the strip skips it unless the playhead, the
@@ -33,6 +36,8 @@ struct TimelinePlayhead: View, BodyCounted {
     let onScrub: @MainActor (Int) -> Void
     @State private var sender = TimelineScrubSender()
 
+    @Environment(\.canvasProbe) private var probe
+    @Environment(\.timelineTakesActivationClicks) private var takesActivationClicks
     #if DEBUG
     @Environment(\.bodyTally) private var bodyTally
     #endif
@@ -56,13 +61,18 @@ struct TimelinePlayhead: View, BodyCounted {
                     // A view background, not a color one, so it keeps to the safe area (#1034).
                     .background(alignment: .center) { Capsule().fill(SuiteColor.accentFill) }
                     .offset(x: pill.minX, y: pill.minY)
+                    // Its own label, so XCUITest and a hosted test read the frame (they read a SwiftUI value as empty, #262).
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(Text(verbatim: label))
                     .accessibilityIdentifier("suite.timeline.playhead")
             }
-            .contentShape(TimelinePlayheadGrab.shape(lineX: lineX, pill: pill, height: proxy.size.height))
+            .contentShape(TimelinePlayheadGrab.shape(
+                lineX: lineX, pill: pill, height: proxy.size.height, keyYs: keys.map { keyY($0) }))
             .gesture(DragGesture(minimumDistance: 0).onChanged { drag in
                 let frame = mapping.frame(atX: Double(drag.location.x + scroll.x - timelineInset))
-                sender.send(frame, from: playhead, to: onScrub)
+                sender.scrub(frame, from: playhead, to: onScrub, probe: probe)
             }.onEnded { _ in sender.end() })
+            .allowsWindowActivationEvents(takesActivationClicks ? true : nil)
         }
     }
 
@@ -85,12 +95,16 @@ struct TimelinePlayhead: View, BodyCounted {
         let line = TimelinePlayheadGrab.line
         context.fill(Path(CGRect(x: lineX - line / 2, y: 0, width: line, height: size.height)), with: .color(SuiteColor.accent))
         for key in keys {
-            let y = ruler + SuiteSize.timelineLane * (CGFloat(key.row) + 0.5) - scroll.y
-            let shape = TimelineLaneGeometry.keyShape(key.glyph, center: CGPoint(x: lineX, y: y), size: SuiteSize.timelineKeyframe)
+            let shape = TimelineLaneGeometry.keyShape(key.glyph, center: CGPoint(x: lineX, y: keyY(key)), size: SuiteSize.timelineKeyframe)
             let edge = TimelineLook.keyEdge(picked: key.picked)
             lanes.fill(shape, with: .color(TimelineLook.keyFill(picked: key.picked, atPlayhead: true).color()))
             lanes.stroke(shape, with: .color(edge.color.color()), lineWidth: CGFloat(edge.width))
         }
+    }
+
+    /// The layer y of a key at the playhead: its lane's middle under the ruler, scrolled.
+    private func keyY(_ key: TimelinePlayheadKey) -> CGFloat {
+        SuiteSize.timelineRuler + SuiteSize.timelineLane * (CGFloat(key.row) + 0.5) - scroll.y
     }
 
     /// The keys at `playhead` on `tracks`' rows inside `rows`.
@@ -188,9 +202,19 @@ enum TimelinePlayheadGrab {
         return [pill.insetBy(dx: -knockOut, dy: -knockOut)] + labels
     }
 
-    /// What grabs the playhead: the pill and the band, `height` tall.
-    static func shape(lineX: CGFloat, pill: CGRect, height: CGFloat) -> Path {
-        var path = Path(CGRect(x: lineX - band / 2, y: 0, width: band, height: max(height, 0)))
+    /// What grabs the playhead: the pill and the band, `height` tall, less a
+    /// key token (`band` tall) around each y in `keyYs`, so a press on a key at
+    /// the playhead reaches the key and drags it rather than the playhead.
+    static func shape(lineX: CGFloat, pill: CGRect, height: CGFloat, keyYs: [CGFloat] = []) -> Path {
+        var path = Path()
+        var top: CGFloat = 0
+        let bottom = max(height, 0)
+        for y in keyYs.sorted() {
+            let holeTop = min(y - band / 2, bottom)
+            if holeTop > top { path.addRect(CGRect(x: lineX - band / 2, y: top, width: band, height: holeTop - top)) }
+            top = max(top, y + band / 2)
+        }
+        if bottom > top { path.addRect(CGRect(x: lineX - band / 2, y: top, width: band, height: bottom - top)) }
         path.addRect(pill)
         return path
     }
@@ -202,12 +226,26 @@ enum TimelinePlayheadGrab {
 @MainActor final class TimelineScrubSender {
     private(set) var lastSent: Int?
 
-    /// Sends `frame` unless it is the last frame sent, or `playhead` before any.
-    func send(_ frame: Int, from playhead: Int, to onScrub: @MainActor (Int) -> Void) {
+    /// Sends `frame` unless it is the last frame sent, or `playhead` before any; true when it sent.
+    @discardableResult
+    func send(_ frame: Int, from playhead: Int, to onScrub: @MainActor (Int) -> Void) -> Bool {
         let last = lastSent ?? playhead
-        guard frame != last else { return }
+        guard frame != last else { return false }
         lastSent = frame
         onScrub(frame)
+        return true
+    }
+
+    /// `send`, and on a send a `ruler-scrub` sample to `probe`, shown by the next main-actor turn (as
+    /// CanvasViewport's drag samples are), and its own work as `ruler-scrub.work` (UpdateWork). The ruler and the playhead both scrub through it.
+    func scrub(_ frame: Int, from playhead: Int, to onScrub: @MainActor (Int) -> Void, probe: CanvasProbe?) {
+        let eventTime = ProcessInfo.processInfo.systemUptime
+        guard send(frame, from: playhead, to: onScrub), let probe else { return }
+        UpdateWork.record(TimelineRuler.scrubSeries, start: eventTime, into: probe.record)
+        Task { @MainActor in
+            probe.record(ProbeSample(series: TimelineRuler.scrubSeries, eventTime: eventTime,
+                                     shownAt: ProcessInfo.processInfo.systemUptime))
+        }
     }
 
     /// The drag ended; the next one starts from the playhead.

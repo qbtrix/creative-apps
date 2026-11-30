@@ -63,7 +63,7 @@ final class PhotoJourneyTests: XCTestCase {
     @MainActor func testLaunchShowsWindowShell() {
         let photo = Journey("Photo", self, arguments: photoArguments())
         XCTAssert(photo.app.windows.firstMatch.waitForExistence(timeout: 30), "no window opened")
-        photo.newImage()
+        photo.newDocument()
         XCTAssert(photo.element("suite.tools").waitForExistence(timeout: 10), "New Image showed no tool palette (suite.tools)")
         photo.expectEditorWindow()
         let eyedropper = photo.element("suite.tools").buttons["Eyedropper"]
@@ -102,7 +102,7 @@ final class PhotoJourneyTests: XCTestCase {
 
     @MainActor func testNewImageAndEveryTool() {
         let photo = Journey("Photo", self, arguments: photoArguments())
-        photo.newImage()
+        photo.newDocument()
         photo.shot("new-image")
         photo.clickEachTool()
     }
@@ -126,7 +126,9 @@ final class PhotoJourneyTests: XCTestCase {
         options.iterationCount = 3
         XCTExpectFailure("the hosted runner may not collect hitches", options: .nonStrict()) {
             measure(metrics: [XCTHitchMetric(application: photo.app)], options: options) {
-                canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.35)).click(
+                // From a quarter in: the 4000 x 3000 image sits at the 10% floor, wider than the fit's room, so its
+                // leading edge runs under the tool palette (two columns at the runner's size).
+                canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.35)).click(
                     forDuration: 0.05, thenDragTo: canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.65)),
                     withVelocity: .fast, thenHoldForDuration: 0)
             }
@@ -161,7 +163,7 @@ final class PhotoJourneyTests: XCTestCase {
 
     @MainActor func testEveryMenuOpens() {
         let photo = Journey("Photo", self, arguments: photoArguments())
-        photo.newImage()
+        photo.newDocument()
         photo.openEachMenu()
     }
 
@@ -183,8 +185,8 @@ final class PhotoJourneyTests: XCTestCase {
         XCTAssert(photo.app.buttons["Redo Paint"].waitForExistence(timeout: 5), "Undo didn't undo the stroke")
 
         // The Preset menu (AB-p2) sets every brush setting at once: Soft Round is 60 px.
-        let preset = photo.inspectorMenu("photo.tool.preset", label: "Preset")
-        XCTAssert(preset.waitForExistence(timeout: 5), "the brush's Tool Options show no Preset menu")
+        let preset = photo.inspectorMenu("photo.tool.preset", label: "Preset", in: "suite.toolOptions")
+        XCTAssert(preset.waitForExistence(timeout: 5), "the brush's tool options bar shows no Preset menu")
         preset.click()
         XCTAssert(photo.chooseShownMenuItem("Soft Round", timeout: 5), "the Preset menu doesn't list Soft Round")
         // The row's label text carries photo.tool.size too, so each of its few elements is read; a
@@ -241,7 +243,7 @@ final class PhotoJourneyTests: XCTestCase {
         // The sheet keeps JPEG; the lowest quality writes a smaller file.
         photo.click("Export", in: .window)
         XCTAssert(quality.waitForExistence(timeout: 5), "the Export sheet forgot JPEG")
-        quality.adjust(toNormalizedSliderPosition: 0)
+        photo.scrub(quality, by: -0.45) // past the left end: the lowest quality
         photo.shot("export-quality")
         photo.click("Export", in: .sheet)
         XCTAssert(Self.waitForFile(jpg), "the low-quality export wrote no journey.jpg")
@@ -328,11 +330,12 @@ final class PhotoJourneyTests: XCTestCase {
         XCTAssert(photo.app.buttons["Undo Heal"].waitForExistence(timeout: 5), "the heal stroke made no Heal step")
 
         tools["Eraser"].click()
-        // The eraser shows its own size, hardness and opacity, and no color (#26).
+        // The eraser shows its own size, hardness and opacity (#26); the bar keeps the paint color at its lead.
         for option in ["size", "hardness", "opacity"] {
             XCTAssert(photo.element("photo.tool." + option).waitForExistence(timeout: 5), "the eraser shows no \(option)")
         }
-        XCTAssertFalse(photo.element("photo.tool.color").exists, "the eraser shows a color")
+        XCTAssert(photo.element("suite.toolOptions").descendants(matching: .any)["photo.tool.color"].exists,
+                  "the paint color left the tool options bar with the eraser")
         photo.drag(on: "suite.canvas", from: CGVector(dx: 0.1, dy: 0.8), to: CGVector(dx: 0.5, dy: 0.5), step: "erased")
 
         tools["Marquee"].click()
@@ -656,6 +659,8 @@ final class PhotoJourneyTests: XCTestCase {
     @MainActor private func drag(_ label: String, by fraction: CGFloat, _ photo: Journey) {
         let slider = photo.app.sliders[label]
         XCTAssert(slider.waitForExistence(timeout: 5), "no \(label) slider")
+        // A coordinate drag doesn't scroll its element into view as a click does.
+        photo.reveal(slider)
         slider.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
             .press(forDuration: 0.1, thenDragTo: slider.coordinate(withNormalizedOffset: CGVector(dx: 0.5 + fraction, dy: 0.5)))
     }
