@@ -47,15 +47,17 @@ import UniformTypeIdentifiers
     @Test func aStaleRenderedFrameShowsTheLiveDrawingUnderIt() throws {
         let document = try #require(HaloFixtures.project("three-layers"))
         let frame = try #require(document.compositions.first?.renderFrame(at: 0), "three-layers renders an opaque frame")
-        func shown(stale: Bool) throws -> NSBitmapImageRep {
-            let image = HaloRenderedImage(frame: frame, artboard: CGSize(width: 1920, height: 1080), summary: "", note: nil, stale: stale)
-            return try #require(render(ZStack { Color(red: 1, green: 1, blue: 0); image }.frame(width: 640, height: 360), scheme: .light))
+        let yellow = Color(red: 1, green: 1, blue: 0)
+        func shown(_ image: HaloRenderedImage?) throws -> NSBitmapImageRep {
+            try #require(render(ZStack { yellow; image }.frame(width: 640, height: 360), scheme: .light))
         }
-        let (freshRep, staleRep) = (try shown(stale: false), try shown(stale: true))
-        let (fresh, stale) = (Self.yellowPixels(freshRep), Self.yellowPixels(staleRep))
-        let all = ((staleRep.pixelsWide + 1) / 2) * ((staleRep.pixelsHigh + 1) / 2)
-        #expect(stale == all, "a stale render still covers the live drawing: \(stale) of \(all) samples show it")
-        #expect(fresh < all * 9 / 10, "a fresh render doesn't cover the drawing under it: \(fresh) of \(all) yellow")
+        func image(stale: Bool) -> HaloRenderedImage {
+            HaloRenderedImage(frame: frame, artboard: CGSize(width: 1920, height: 1080), summary: "", note: nil, stale: stale)
+        }
+        let bare = Self.yellowPixels(try shown(nil))
+        let (fresh, stale) = (Self.yellowPixels(try shown(image(stale: false))), Self.yellowPixels(try shown(image(stale: true))))
+        #expect(stale == bare, "a stale render still covers the live drawing: \(stale) of \(bare) yellow samples show")
+        #expect(fresh < bare * 9 / 10, "a fresh render doesn't cover the drawing under it: \(fresh) of \(bare) yellow")
     }
 
     @Test func inspector() throws {
