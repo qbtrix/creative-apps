@@ -110,19 +110,35 @@ public enum Snapping {
     /// nothing; each layer is listed once, in the order first met.
     public static func candidates<P: LayerPayload>(in tree: LayerTree<P>, moving: [String], drawingInto parent: String?,
                                                    page: Rect, frame: (LayerNode<P>) -> Rect) -> [SnapCandidate] {
+        // One pass over the tree for each layer's parent, hidden cascade and moving cascade, so
+        // the scan below is linear in the layer count; a walk from the root per candidate was
+        // quadratic (#6373 box 3d). The first node met keeps an id, as `node(_:)` finds it.
         let movingIDs = Set(moving)
-        var scopes: [String?] = []
-        for id in moving {
-            guard let line = tree.ancestors(of: id), !scopes.contains(line.last) else { continue }
-            scopes.append(line.last)
+        var nodes: [String: LayerNode<P>] = [:], parents: [String: String] = [:]
+        var hidden: Set<String> = [], underMoving: Set<String> = []
+        func index(_ level: [LayerNode<P>], parent: String?, hiddenAbove: Bool, movingAbove: Bool) {
+            for node in level {
+                let isHidden = hiddenAbove || node.isHidden, isMoving = movingAbove || movingIDs.contains(node.id)
+                if nodes[node.id] == nil {
+                    nodes[node.id] = node
+                    if let parent { parents[node.id] = parent }
+                    if isHidden { hidden.insert(node.id) }
+                    if isMoving { underMoving.insert(node.id) }
+                }
+                index(node.children, parent: node.id, hiddenAbove: isHidden, movingAbove: isMoving)
+            }
         }
-        if let parent, tree.node(parent) != nil, !scopes.contains(parent) { scopes.append(parent) }
+        index(tree.roots, parent: nil, hiddenAbove: false, movingAbove: false)
+        var scopes: [String?] = []
+        for id in moving where nodes[id] != nil {
+            let scope = parents[id]
+            if !scopes.contains(scope) { scopes.append(scope) }
+        }
+        if let parent, nodes[parent] != nil, !scopes.contains(parent) { scopes.append(parent) }
         var seen: Set<String> = []
         var out: [SnapCandidate] = []
         func consider(_ node: LayerNode<P>) {
-            guard !seen.contains(node.id), !tree.isEffectivelyHidden(node.id) else { return }
-            guard !movingIDs.contains(node.id),
-                  !(tree.ancestors(of: node.id) ?? []).contains(where: movingIDs.contains) else { return }
+            guard !seen.contains(node.id), !hidden.contains(node.id), !underMoving.contains(node.id) else { return }
             seen.insert(node.id)
             out.append(SnapCandidate(id: node.id, frame: frame(node)))
         }
@@ -131,7 +147,7 @@ public enum Snapping {
                 tree.roots.forEach(consider)
                 continue
             }
-            guard let container = tree.node(scope) else { continue }
+            guard let container = nodes[scope] else { continue }
             container.children.forEach(consider)
             consider(container)
         }
