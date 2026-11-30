@@ -70,10 +70,6 @@ struct DesignEditor: View, BodyCounted {
 
     /// The inspector column's width: the editor's panel and its inset on both sides.
     static let inspectorWidth = SuiteSize.editorPanelWidth + 2 * SuiteSpacing.m
-    /// The narrowest window: the sidebar's pane at its ideal, the canvas's minimum and the inspector
-    /// column, so the canvas keeps 440 pt at the floor (#3080; blueprint design.md 7.3 rule 1).
-    static let windowMinimumWidth =
-        SuiteSize.windowMinimumWidth(inspectorWidth: inspectorWidth) + SuiteSize.sidebarMargin
 
     /// The commands beside the title, then the trailing ones, in toolbar order.
     private static let documentItems: [DesignToolbarItem] = [.newFile, .open, .save]
@@ -155,8 +151,6 @@ struct DesignEditor: View, BodyCounted {
         .onChange(of: documentName, initial: true) {
             if documentName != nil { recorder?.mark("open-landed", series: "design.open") }
         }
-        // SuiteWindow's floor leaves the floating sidebar's margin out; this one keeps it (#3080).
-        .frame(minWidth: Self.windowMinimumWidth)
     }
 
     /// The floating tool box: one button per tool, each with its `design.tool.*` id, so it is
