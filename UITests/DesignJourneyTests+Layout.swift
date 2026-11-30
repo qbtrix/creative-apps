@@ -34,9 +34,8 @@ final class DesignLayoutJourneyTests: XCTestCase {
     static let panel = 280.0, panelPadding = 12.0, canvasMinimum = 440.0
     /// The Fill well's drawn swatch (SuiteSize.swatch).
     static let swatchWidth: CGFloat = 24
-    /// Design's narrowest window: the floating sidebar's 208 pt pane (its ideal 200 and the 8 pt margin,
-    /// SuiteSize.sidebarMargin), the canvas's 440 and the 304 pt inspector column (#3080).
-    static let windowFloor = 208.0 + canvasMinimum + panel + 2 * panelPadding
+    /// Design's narrowest window: the sidebar's ideal 200, the canvas's 440 and the 304 pt inspector column.
+    static let windowFloor = 200.0 + canvasMinimum + panel + 2 * panelPadding
     static let bar = ["design.bar.new", "design.bar.open", "design.bar.save", "design.bar.undo",
                       "design.bar.redo", "design.bar.zoom-out", "design.bar.fit", "design.bar.zoom-in"]
     static let fields = ["design.inspector.y", "design.inspector.width", "design.inspector.height"]
