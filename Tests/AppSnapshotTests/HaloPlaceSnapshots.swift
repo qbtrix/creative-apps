@@ -6,7 +6,7 @@
 // halo-place-inspector: the layer inspector on `three-layers` with Background holding logo.svg: IMAGE reads
 // "logo.svg · SVG · 480 × 160" with live Replace… and Reset Size over the Place row's "Into the selected solid"
 // checkbox, no note (the place commands run since PH-6), and FILL is off with the note that the picture covers the
-// solid's colour. Also the pure mappings: the ⌥-drag's focus pan and the drop point.
+// solid's colour. A stale rendered frame clears so the live pan shows. Also the pure mappings: the ⌥-drag's focus pan and the drop point.
 // Light and Dark. macOS only.
 import AppKit
 import CoreGraphics
@@ -39,6 +39,20 @@ import UniformTypeIdentifiers
         let top = try #require(render(Self.viewer(Self.item(asset, box: Self.frame, focusY: 0)), scheme: .light))
         #expect(Self.yellowPixels(centred) == 0, "the centred cover shows the band it should crop")
         #expect(Self.yellowPixels(top) > 100, "a focus at the top doesn't show the band")
+    }
+
+    /// A rendered frame that went stale clears its image, so the live drawing under it shows each edit: a ⌥-drag
+    /// pan after Render Frame changed nothing on screen while the old render covered it (#6055).
+    @Test func aStaleRenderedFrameShowsTheLiveDrawingUnderIt() throws {
+        var project = HaloProject(services: .fake, document: try #require(HaloFixtures.project("three-layers")))
+        project.renderCurrentFrame()
+        let frame = try #require(project.shownRenderedFrame)
+        func shown(stale: Bool) throws -> NSBitmapImageRep {
+            let image = HaloRenderedImage(frame: frame, artboard: CGSize(width: 1920, height: 1080), summary: "", note: nil, stale: stale)
+            return try #require(render(ZStack { Color(red: 1, green: 1, blue: 0); image }.frame(width: 640, height: 360), scheme: .light))
+        }
+        let (fresh, stale) = (Self.yellowPixels(try shown(stale: false)), Self.yellowPixels(try shown(stale: true)))
+        #expect(stale > fresh * 3, "a stale render still covers the live drawing: \(stale) yellow pixels vs \(fresh) fresh")
     }
 
     @Test func inspector() throws {

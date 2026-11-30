@@ -7,7 +7,8 @@
 // `renderedFrameSummary` ("Rendered frame 12 at 480 × 270") as its value.
 // `renderedFrameNote` ("Rendered frame is out of date." when stale, else the
 // frame's undrawn-text note) is captioned just under the artboard, on the
-// canvas surround, as `halo.viewer.renderedNote`, with the warning triangle. The image and its
+// canvas surround, as `halo.viewer.renderedNote`, with the warning triangle. A stale frame's image is clear,
+// so the live drawing under it shows every edit (a placed picture's ⌥-drag pan included). The image and its
 // note are one Equatable view, so a body pass that changes neither skips
 // making the image again. Reads its model and never acts.
 import HaloModel
@@ -24,7 +25,7 @@ struct HaloRenderedFrameView: View {
                 frame: frame,
                 artboard: CGSize(width: max(comp.width, 1), height: max(comp.height, 1)),
                 summary: model.renderedFrameSummary ?? "",
-                note: model.renderedFrameNote)
+                note: model.renderedFrameNote, stale: model.renderedFrameStale)
                 .equatable()
         }
     }
@@ -36,9 +37,12 @@ struct HaloRenderedImage: View, Equatable {
     let artboard: CGSize
     let summary: String
     let note: String?
+    /// Whether the composition changed since the render: the image then clears so the live drawing under it shows
+    /// every edit, and only the note stays.
+    var stale = false
 
     nonisolated static func == (a: Self, b: Self) -> Bool {
-        a.frame == b.frame && a.artboard == b.artboard && a.summary == b.summary && a.note == b.note
+        a.frame == b.frame && a.artboard == b.artboard && a.summary == b.summary && a.note == b.note && a.stale == b.stale
     }
 
     var body: some View {
@@ -48,6 +52,7 @@ struct HaloRenderedImage: View, Equatable {
                 .accessibilityValue(summary)
                 .accessibilityIdentifier("halo.viewer.rendered")
                 .aspectRatio(artboard, contentMode: .fit)
+                .opacity(stale ? 0 : 1)
                 // Under the artboard, in the canvas inset, on the window's
                 // surround (#2345): a zero-height frame on the image's bottom
                 // edge that the note hangs from, a small gap below it, so no
