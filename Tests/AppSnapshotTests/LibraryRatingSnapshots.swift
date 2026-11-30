@@ -1,6 +1,7 @@
 // LibraryRatingSnapshots.swift: the cull feature's result (cull CU-5): the
 // loupe on a sample photo culled to 3 stars, picked and red, with nothing
-// selected in the grid: its glass readout ends with that cull state and the
+// selected in the grid: its glass readout draws that cull state as stars, a
+// flag and a red dot (its label still ends with the summary, #3634), and the
 // window's own LibraryInspector shows the loupe photo (#1661), beside the
 // MetadataInspector for a second, rejected photo. Built only through the
 // catalog's public cull methods, in Light and Dark. Writes library-rated-{light,dark}.png.
@@ -38,6 +39,7 @@ import Testing
         #expect(value.hasSuffix("3 stars, Picked, Red label"), "the loupe's value reads \(value)")
         let readout = try #require(rated.loupeReadout)
         #expect(readout.hasSuffix("  ·  3 stars, Picked, Red label"), "the loupe's readout reads \(readout)")
+        #expect(rated.cullConfirmation == nil, "opening the loupe shows no old confirmation")
         #expect(ratedMetadata.title == rated.loupeItem?.name)
         #expect(ratedMetadata.rating == .value(3) && ratedMetadata.flag == .value(.pick))
         #expect(ratedMetadata.label == .value(.red))

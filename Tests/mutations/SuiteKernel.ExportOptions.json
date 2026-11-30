@@ -47,5 +47,12 @@
     "find": "if o.alpha, !spec.keepsAlpha {",
     "replace": "if o.alpha, false {",
     "tests": "ExportOptionsTests"
+  },
+  {
+    "label": "rawWanted: the plain sentence keeps the schema's \"expected ...\" wording (#5834)",
+    "file": "Sources/SuiteKernel/Export/ExportOptions.swift",
+    "find": "return \"\\(name) has to be \\(types[wanted] ?? wanted).\"",
+    "replace": "return \"\\(name): \\(issue.message).\"",
+    "tests": "CLIExportRefusalTests"
   }
 ]
