@@ -3,9 +3,12 @@
 // cases on scratch roots with the CLI's fake app: an empty make folder passes,
 // a stale or missing sample fails, write makes the check pass, a fixtures-only
 // make file writes only the journey fixture, and the output is named after
-// its make file. MAKE_SAMPLES=1 writes the repo's samples before checking them.
+// its make file. A PNG or OpenRaster sample matches on pixels, not deflate bytes,
+// so a sample made on Linux passes on macOS. MAKE_SAMPLES=1 writes the repo's samples before checking them.
 import AfterGlowCLICore
+import CoreRaster
 import Foundation
+@testable import PhotoModel
 import Testing
 
 @Suite struct SampleMakerTests {
@@ -84,5 +87,20 @@ import Testing
         let root = try Self.scratch(["Bundle/Samples/make/Bad.fake.jobs.json": Data(#"{"version": 1, "app": "nope", "inputs": ["seed.fake"], "steps": [{"id": "x", "params": {}}]}"#.utf8)])
         defer { try? FileManager.default.removeItem(at: root) }
         #expect(SampleMaker.check(root: root).first?.contains("unknown app nope") == true)
+    }
+
+    @Test func aPNGMatchesOnPixelsNotDeflateBytes() throws {
+        let image = DecodedImage(rgba8: (0..<(64 * 48 * 4)).map { UInt8($0 % 251) | 1 }, width: 64, height: 48)
+        let swift = try CoreRasterImageCodec.writePNG(try PixelBuffer(rgba8: image.rgba8, width: 64, height: 48))
+        let system = try CoreRasterImageCodec().encode(image, as: .png, quality: 1)
+        #expect(SampleMaker.same(swift, system))
+        var other = image.rgba8
+        other[0] ^= 0x10
+        let changed = try CoreRasterImageCodec().encode(DecodedImage(rgba8: other, width: 64, height: 48), as: .png, quality: 1)
+        #expect(!SampleMaker.same(swift, changed))
+        // An OpenRaster zip matches entry by entry the same way.
+        let zip = { (png: Data) in try PhotoZip.container(PhotoPackage(files: ["mimetype": Data("image/openraster".utf8), "data/layer-1.png": png])) }
+        #expect(SampleMaker.same(try zip(swift), try zip(system)))
+        #expect(!SampleMaker.same(try zip(swift), try zip(changed)))
     }
 }
