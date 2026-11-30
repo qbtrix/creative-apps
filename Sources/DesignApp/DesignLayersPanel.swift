@@ -380,10 +380,14 @@ struct DesignLayerRow: View, Equatable, BodyCounted {
     var isSelected = false
     /// The list's row height: the row fills it (with no cell insets), so drop targets meet edge to edge.
     @Environment(\.defaultMinListRowHeight) private var rowHeight
+    #if DEBUG
     @Environment(\.bodyTally) private var bodyTally
+    #endif
 
     var body: some View {
+        #if DEBUG
         let _ = bodyTally.ran(Self.self)
+        #endif
         let id = face.id
         SidebarRow(
             SidebarItem(
