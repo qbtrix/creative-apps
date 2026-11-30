@@ -183,6 +183,9 @@ extension LibraryWindow {
         }
         Task {
             for await finished in results {
+                #if DEBUG
+                bodyTally.ran(LibraryLoupeLandings.self)
+                #endif
                 switch finished.result {
                 case .success(.render(let render)): model.showLoupeRender(render, token: finished.token)
                 case .success(.frame(let frame)): model.showLoupeFrame(frame, token: finished.token)
@@ -195,3 +198,5 @@ extension LibraryWindow {
 
 /// The key loupe renders count under in the window's BodyTally, for the render budget tests (a straighten step starts none).
 enum LibraryLoupeRenders {}
+/// The key finished loupe renders count under, shown or dropped, so a budget test waits for one to land.
+enum LibraryLoupeLandings {}

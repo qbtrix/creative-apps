@@ -3,7 +3,8 @@
 // the photo's own size (the document CanvasViewport draws, LV-7), its help
 // and its placeholder caption; and Home and End. The loupe
 // changes through LibraryCatalog's open, showLoupe, stepLoupe, showGrid and
-// the showFirstInLoupe / showLastInLoupe here. The readout with the photo's
+// the showFirstInLoupe / showLastInLoupe here. `loupeFocus` is the one value
+// the window watches to ask for a new render. The readout with the photo's
 // name is LibraryReadouts' loupeReadout. Linux-safe.
 
 extension LibraryCatalog {
@@ -26,6 +27,10 @@ extension LibraryCatalog {
         guard let photo = loupeItem, let size = loupePhotoSize else { return nil }
         return "\(photo.name)  ·  \(size.width) × \(size.height)"
     }
+
+    /// The id the loupe shows, nil in the grid: the one value whose change asks for a
+    /// new render, so Open (which moves focus and mode at once) asks once.
+    public var loupeFocus: String? { mode == .loupe ? focusedItemID : nil }
 
     /// The photo the loupe shows; nil in the grid or when it isn't shown.
     public var loupeItem: PhotoItem? { loupePlace?.item }

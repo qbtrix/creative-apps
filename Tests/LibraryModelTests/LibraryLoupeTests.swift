@@ -146,3 +146,19 @@ private func shootOnThird() -> LibraryCatalog {
     missing.failLoupeRender(.renderFailed("no file"), token: missing.loupeRenderToken)
     #expect(missing.loupeHelp == "The file is missing.", "the file's own reason comes first")
 }
+
+/// The value the window asks for a loupe render on: Open moves focus and mode at once
+/// but changes it once, so the open asks for one render, not two (#5807).
+@Test func loupeFocusIsTheShownIdAndNilInTheGrid() {
+    var catalog = LibraryCatalog()
+    catalog.loadSamples()
+    let order = catalog.sortedItems.map(\.id)
+    catalog.select([order[3]])
+    #expect(catalog.loupeFocus == nil)
+    catalog.open(order[11])
+    #expect(catalog.loupeFocus == order[11])
+    catalog.stepLoupe(by: 1)
+    #expect(catalog.loupeFocus == order[12])
+    catalog.showGrid()
+    #expect(catalog.loupeFocus == nil)
+}

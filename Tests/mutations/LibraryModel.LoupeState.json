@@ -47,5 +47,19 @@
     "find": "return \"\\(photo.name)  ·  \\(size.width) × \\(size.height)\"",
     "replace": "return \"\\(size.width) × \\(size.height)\"",
     "tests": "LibraryLoupeTests.swift"
+  },
+  {
+    "label": "loupeFocus ignores the mode: the grid's focus asks for loupe renders",
+    "file": "Sources/LibraryModel/LoupeState.swift",
+    "find": "public var loupeFocus: String? { mode == .loupe ? focusedItemID : nil }",
+    "replace": "public var loupeFocus: String? { focusedItemID }",
+    "tests": "LibraryLoupeTests.swift"
+  },
+  {
+    "label": "loupeFocus is always nil: no step asks for a render",
+    "file": "Sources/LibraryModel/LoupeState.swift",
+    "find": "public var loupeFocus: String? { mode == .loupe ? focusedItemID : nil }",
+    "replace": "public var loupeFocus: String? { mode == .loupe ? nil : focusedItemID }",
+    "tests": "LibraryLoupeTests.swift"
   }
 ]

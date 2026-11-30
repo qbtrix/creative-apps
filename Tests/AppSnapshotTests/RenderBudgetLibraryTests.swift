@@ -7,12 +7,15 @@
 // (Tests/perf-suites.txt, report-only) judges the step times. The loupe's step
 // isn't driven: the loupe takes its arrow keys through SwiftUI focus, which
 // needs a key window, and a test process can't have one. `rotateInLoupe`
-// (orientation-crop OC-10) opens the `shoot` fixture's first 24 MP photo and
-// turns it once through the loupe photo's Rotate Right action. Nested in
-// BodyCountSuites, as every suite that reads a body counter is. macOS only.
+// (orientation-crop OC-10) opens the `shoot` fixture's first 24 MP photo,
+// waits for the open's one render to land (a late one landed inside the
+// measure in the heavy pass, #5807), then turns it once through the loupe
+// photo's Rotate Right action. Nested in BodyCountSuites, as every suite that
+// reads a body counter is. macOS only.
 #if canImport(AppKit)
 import AppKit
 import LibraryModel
+import SuiteUI
 import SwiftUI
 import Testing
 
@@ -35,8 +38,10 @@ extension BodyCountSuites {
             expectP95(select, atMost: 120, target: 33)  // dev: 80 ms
         }
 
-        /// orientation-crop OC-10: Photo > Rotate Right on the loupe's 24 MP photo is one edit, so at most
-        /// two window bodies (the edit, then its render landing); its p95 is reported, not gated.
+        /// orientation-crop OC-10: Photo > Rotate Right on the loupe's 24 MP photo is one edit asking for one
+        /// render, so at most two window bodies (the edit, then the autosave's report); the 24 MP render lands
+        /// seconds later, after the measure. Its p95 is reported, not gated. Opening the photo asks for one
+        /// render too (#5807: the focus and the mode change each asked for one), and it lands before the measure.
         /// The loupe photo's "Rotate Right" accessibility action runs Photo > Rotate Right.
         @Test(.timeLimit(.minutes(2))) func rotateInLoupe() async throws {
             let w = RenderBudgetWindow(LibraryWindow(arguments: ["Library", "-LibraryFixture", "shoot"]))
@@ -54,15 +59,28 @@ extension BodyCountSuites {
             let first = try #require(cells.first, "no grid cells")
             #expect(w.perform("Open", on: first), "the grid cell has no Open action")
             #expect(await w.element("library.loupe.photo") != nil, "Open showed no loupe photo")
+            // The render counters count in DEBUG only.
+            let renders = { BodyTally.runs(of: LibraryLoupeRenders.self) }
+            let landed = { BodyTally.runs(of: LibraryLoupeLandings.self) }
+            #if DEBUG
+            #expect(renders() == 1, "Open asked for \(renders()) loupe renders, not 1")
+            // The open's 24 MP render, which a slow runner lands seconds later.
+            for _ in 0..<1_200 where landed() < renders() { try await w.settle(50) }
+            #expect(landed() == renders(), "the open's render never landed")
+            #endif
             try await w.settle(untilStable: bodies, turns: 8)
             var turned = false
+            let asked = renders()
             let rotate = try await w.measure("library loupe rotate right, 24 MP", bodies: bodies) {
                 try await w.ticks(1) { _ in turned = w.perform("Rotate Right", on: "library.loupe.photo") }
                 try await w.settle(untilStable: bodies, turns: 8)
             }
             #expect(turned, "the loupe photo has no Rotate Right action")
+            #if DEBUG
+            #expect(renders() - asked == 1, "Rotate Right asked for \(renders() - asked) renders, not 1")
+            #endif
             #expect((rotate.bodies ?? 1) >= 1, "Rotate Right changed nothing: \(rotate)")
-            // The edit, then its render landing. Target: 2. The p95 (target 30 ms) is printed, not gated.
+            // The edit, then the autosave's report. Target: 2. The p95 (target 30 ms) is printed, not gated.
             expectBodies(rotate, atMost: 2, target: 2)
         }
 

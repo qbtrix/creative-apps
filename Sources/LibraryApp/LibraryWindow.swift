@@ -147,8 +147,7 @@ struct LibraryWindow: View, BodyCounted {
             persistAreaChanged()
             cullAreaChanged()
         }
-        .onChange(of: model.focusedItemID) { _, _ in loupeAreaFocusChanged() }
-        .onChange(of: model.mode) { _, _ in loupeAreaFocusChanged() }
+        .onChange(of: model.loupeFocus) { _, _ in loupeAreaFocusChanged() }
         .onChange(of: model.catalogState) { _, _ in
             importAreaCatalogReady()
             cullAreaCatalogReady()
