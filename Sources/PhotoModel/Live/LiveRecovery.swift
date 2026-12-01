@@ -7,8 +7,9 @@
 // folder's times count from the reference date, an entry's from 1970. A store
 // built without a folder reads `defaultDirectory` at each use: on macOS the
 // `PhotoRecoveryDir` default (the `-PhotoRecoveryDir` launch argument, or the
-// one the snapshot tests register) when set, else ~/Library/Application
-// Support/Photo. Linux-safe.
+// one the snapshot tests register) when set, else a test process's
+// temporary folder (SuiteLocations.testProcessFolder), else
+// ~/Library/Application Support/Photo. Linux-safe.
 #if canImport(FoundationEssentials)
 import FoundationEssentials
 #else
@@ -37,6 +38,7 @@ struct LiveRecovery: RecoveryStoring {
     var folder: RecoveryFolder { RecoveryFolder(store: FileStore(folder: directory.path), ext: Self.fileExtension) }
 
     /// The `PhotoRecoveryDir` default when set (macOS), else
+    /// `Photo` in a test process's temporary folder, else
     /// ~/Library/Application Support/Photo (the copies in its Recovery
     /// folder), from FileManager's application-support folder when it has
     /// one, else the home folder's.
@@ -46,6 +48,8 @@ struct LiveRecovery: RecoveryStoring {
             return URL(fileURLWithPath: path, isDirectory: true)
         }
         #endif
+        let suite = SuiteLocations.supportFolder(arguments: ProcessInfo.processInfo.arguments, home: "")
+        if suite == SuiteLocations.testProcessFolder { return URL(fileURLWithPath: suite + "/Photo", isDirectory: true) }
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? FileManager.default.homeDirectoryForCurrentUser
                 .appendingPathComponent("Library", isDirectory: true)
