@@ -82,6 +82,23 @@ extension BodyCountSuites {
             #expect(bridge.recents(for: .photo).map(\.path) == [path])
         }
 
+        /// #6453: File > Open In read "Open a document first." with Sunset.png open, because the window never told
+        /// its workspace the open file's path, so `suiteDocument` stayed nil.
+        @Test(.timeLimit(.minutes(1))) func anOpenedFileIsTheDocumentOpenInHandsOff() async throws {
+            let url = try Self.beach()
+            let w = RenderBudgetWindow(PhotoWindow(model: PhotoWorkspace(services: .fake)))
+            defer { w.close() }
+            let edited = try #require(await w.first(PhotoWindowEditedView.self))
+            let send = try #require(edited.send)
+
+            send(.openFile(url))
+            for _ in 0..<100 where edited.workspace?.suiteDocument == nil { try await Task.sleep(for: .milliseconds(50)) }
+            let document = try #require(edited.workspace?.suiteDocument, "the open file never reached the workspace")
+            #expect(document.path == url.path(percentEncoded: false))
+            let menu = SuiteFileMenu(app: .photo, bridge: Self.bridge().0, document: document)
+            #expect(menu.openInTargets == [.library], "Open In: \(menu.openInHelp ?? "no reason")")
+        }
+
         @Test(.timeLimit(.minutes(1)))
         func theOldListIsImportedOnceAndItsKeyRemoved() async throws {
             let old = try Self.beach().path(percentEncoded: false)

@@ -23,6 +23,8 @@
 // file-flow PF-4), the one File > Open Recent lists: `.opened` or `.saved`, once each, with the file's suite type.
 // The first note hands over Photo's old saved list ("PhotoRecentFiles") once
 // and removes its key.
+// The window gives its workspace those recents and the open file's path
+// (`syncFileFlow`), the document File > Open In hands off.
 // A document save that lands first publishes the file's thumbnail, off the
 // main actor, to the previews the bridge holds (shared-thumbnails ST-7).
 // `-PhotoOpenFile <path>` opens a file at launch; `-PhotoRecoveryDir
@@ -146,6 +148,11 @@ final class PhotoFileSession {
 }
 
 extension PhotoWindow {
+    /// Gives the workspace Photo's shared recents and the open file's path, which File > Open In hands off.
+    func syncFileFlow() {
+        model.updateFileFlow(recents: PhotoShell.bridge.recents(for: .photo), documentPath: documentURL?.path(percentEncoded: false))
+    }
+
     /// Photo's `.live` services with the suite's live text (Core Text), so text layers draw their words.
     nonisolated static var liveServices: PhotoServices {
         var services = PhotoServices.live
