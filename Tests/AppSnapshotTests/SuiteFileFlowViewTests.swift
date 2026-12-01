@@ -28,6 +28,8 @@ private func ref(_ name: String, _ app: SuiteApp, _ type: SuiteTypeID) -> SuiteD
         let menu = SuiteFileMenu(app: .design, bridge: SuiteDocumentsBridge(app: .design, services: .fake()))
         #expect(menu.openInTargets.isEmpty)
         #expect(menu.openInHelp == "Open a document first.")
+        // The submenu is never built empty: one built empty kept no rows once a document opened (#6453).
+        #expect(menu.openInRows == [.reason("Open a document first.")])
     }
 
     @Test func openInWithNoOtherReaderIsOffWithItsSentence() {
@@ -42,6 +44,7 @@ private func ref(_ name: String, _ app: SuiteApp, _ type: SuiteTypeID) -> SuiteD
         let menu = SuiteFileMenu(app: .photo, bridge: bridge, document: ref("Sunset.png", .photo, .png))
         #expect(menu.openInTargets == [.library])
         #expect(menu.openInHelp == nil)
+        #expect(menu.openInRows == [.target(.library)])
     }
 
     @Test func theMarkShowsTheFirstActionsSentence() {
