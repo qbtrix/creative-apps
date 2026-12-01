@@ -48,6 +48,8 @@ struct FlareWindow: View, BodyCounted {
     @State var exportedFile: URL? = nil
     /// Plays a copy of `model` off the window's body (FlarePlayer.swift).
     @State var player = FlarePlayer()
+    /// A TRANSFORM bar's scrub under way, shown on a copy off the window's body (FlareLiveScrub.swift).
+    @State var liveScrub = FlareLiveScrub()
     /// The process's flags; a hosted-window test passes its own, so `-FlareExportTo` reaches the export and no
     /// folder panel opens.
     var launch = FlareLaunch(arguments: ProcessInfo.processInfo.arguments)
@@ -94,11 +96,11 @@ struct FlareWindow: View, BodyCounted {
         } content: {
             FlareCanvas(
                 model: model, zoom: zoom, showsRulers: showsRulers, showsGuides: showsGuides, perform: perform,
-                help: { help(for: $0) }, player: player, onKey: toolKey,
+                help: { help(for: $0) }, player: player, liveScrub: liveScrub, onKey: toolKey,
                 onFit: { fitted = $0 }, onDismissNote: { model.dismissImportNote() }, onPlace: { place(paths: $0) })
         } inspector: {
             FlareInspector(
-                model: model, tab: inspectorTab, perform: perform,
+                model: model, tab: inspectorTab, perform: perform, liveScrub: liveScrub,
                 easing: FlareTimingRow(
                     editor: model, onSelect: { model.selectEasingSegment($0) },
                     onPreset: { model.setEasingPreset($0) }, onMoveHandle: { model.moveEasingHandle($0, to: $1) },
@@ -191,6 +193,8 @@ struct FlareCanvas: View {
     var help: @MainActor (FlareIntent) -> String? = { _ in nil }
     /// The window's player: while it plays, the stage and the timeline draw `model` at its frame.
     var player: FlarePlayer? = nil
+    /// The window's TRANSFORM scrub box: the stage draws its copy while a scrub lasts.
+    var liveScrub: FlareLiveScrub? = nil
     /// The stage's keys it doesn't take itself (Return, Escape): the window's `toolKey`.
     var onKey: @MainActor (KeyPress) -> KeyPress.Result = { _ in .ignored }
     var onFit: @MainActor (Double) -> Void = { _ in }
@@ -217,7 +221,7 @@ struct FlareCanvas: View {
                 FlareImportNoteAdapter(rows: model.importNoteRows, onDismiss: onDismissNote)
                 FlareStage(
                     model: atFrame, zoom: zoom, showsRulers: showsRulers, showsGuides: showsGuides, perform: perform,
-                    help: help, onKey: onKey, measuredFPS: player?.measuredFPS, onFit: onFit,
+                    help: help, liveScrub: liveScrub, onKey: onKey, measuredFPS: player?.measuredFPS, onFit: onFit,
                     onPlace: onPlace)
                 FlareTimeline(model: atFrame, perform: perform)
             }
