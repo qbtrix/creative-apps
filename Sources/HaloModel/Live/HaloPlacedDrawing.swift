@@ -3,7 +3,7 @@
 // the layer's matrix with CoreRaster's affine composite into PlaceRules.drawnRect, the cover crop of its box.
 // An SVG goes through PlaceRules.vector, each item filled by SuiteImaging's PlacedVectorPixels.
 // LiveFrameRendering clips the result to the solid's outline. A draw item's asset carries its natural size
-// over the layer's world scale (`placedAsset(drawnThrough:)`), so an unevenly scaled solid never squashes it. The last few drawn sources are kept by asset, box, matrix and frame size, so a still frame never resamples again. `shared` is the process-wide cache, behind a Mutex so it stays Sendable under Swift 6; it empties itself past `budget` pixels. Linux-safe.
+// over the layer's world scale (`placedAsset(drawnThrough:)`), so an unevenly scaled solid never squashes it. The last few drawn pictures are kept by asset, box, matrix, frame size and outline, after `clip` (the solid's outline paint, which reads every pixel), so a still frame neither resamples nor clips again. `shared` is the process-wide cache, behind a Mutex so it stays Sendable under Swift 6; it empties itself past `budget` pixels. Linux-safe.
 #if canImport(FoundationEssentials)
 import FoundationEssentials
 #else
@@ -35,19 +35,22 @@ struct HaloPlacedDrawing: Sendable {
 
     private struct DrawnKey: Hashable {
         let asset: String, natural: Size, image: PlacedImage, matrix: HaloMatrix, width: Int, height: Int, scaleX: Double, scaleY: Double
+        let outline: HaloOutline?
     }
 
     /// `image` of `asset` through `matrix`, then the frame's `scaleX` × `scaleY`, on a clear `width` × `height`
-    /// buffer, premultiplied linear; nil for an empty picture. Throws when the bytes don't decode. An unchanged
-    /// picture on an unchanged frame comes from `drawn`.
+    /// buffer, premultiplied linear, then through `clip` (cut to `outline`); nil for an empty picture or a refused
+    /// clip. Throws when the bytes don't decode. An unchanged picture and outline on an unchanged frame come from `drawn`.
     mutating func source(
         _ asset: PlacedAsset, _ image: PlacedImage, matrix: HaloMatrix, width: Int, height: Int,
-        scaleX: Double = 1, scaleY: Double = 1
+        scaleX: Double = 1, scaleY: Double = 1, outline: HaloOutline? = nil, clip: (PixelBuffer) -> PixelBuffer? = { $0 }
     ) throws -> PixelBuffer? {
         let key = DrawnKey(
-            asset: asset.id, natural: asset.natural, image: image, matrix: matrix, width: width, height: height, scaleX: scaleX, scaleY: scaleY)
+            asset: asset.id, natural: asset.natural, image: image, matrix: matrix, width: width, height: height, scaleX: scaleX, scaleY: scaleY,
+            outline: outline)
         if let hit = self.drawn[key] { return hit }
-        guard let out = try drawnSource(asset, image, matrix: matrix, width: width, height: height, scaleX: scaleX, scaleY: scaleY)
+        guard let drawn = try drawnSource(asset, image, matrix: matrix, width: width, height: height, scaleX: scaleX, scaleY: scaleY),
+              let out = clip(drawn)
         else { return nil }
         if self.drawn.count >= Self.drawnKept { self.drawn.removeAll() }
         self.drawn[key] = out

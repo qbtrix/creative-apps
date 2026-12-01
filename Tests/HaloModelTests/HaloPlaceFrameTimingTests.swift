@@ -40,6 +40,28 @@ import Testing
         #expect(first != nil && first == second)
     }
 
+    @Test func aStillPictureClipsToItsOutlineOnce() throws {
+        // The outline paint reads every picture pixel, so a still frame keeps the clipped picture, not just the source.
+        let item = HaloPlaceRenderTests.placed(id: "clip")
+        let (asset, image) = (try #require(item.placedAsset), try #require(item.placedImage))
+        let outline = HaloOutline.rectangle(item.bounds)
+        var drawing = HaloPlacedDrawing()
+        var clips = 0
+        for _ in 0..<2 {
+            _ = try drawing.source(asset, image, matrix: item.matrix, width: 400, height: 400, outline: outline) {
+                clips += 1
+                return $0
+            }
+        }
+        #expect(clips == 1, "the second frame clipped the picture to its outline again")
+        // A different outline is a different picture.
+        _ = try drawing.source(asset, image, matrix: item.matrix, width: 400, height: 400, outline: .ellipse(item.bounds)) {
+            clips += 1
+            return $0
+        }
+        #expect(clips == 2)
+    }
+
     /// The packet's budget for a placed 4K picture: p95 ≤ 25 ms added per 1080p frame, on a release build.
     @Test(.disabled("waits on a Tests/perf-suites.txt line")) func fourKJPEGFrameTiming() throws {
         let (item, plain) = try Self.items()

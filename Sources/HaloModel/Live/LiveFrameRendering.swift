@@ -6,7 +6,8 @@
 // color, or its gradient's color at each pixel (HG-6), times that coverage,
 // composited bottom first with the item's blend mode and opacity. A solid
 // with a placed picture (PH-5) takes HaloPlacedDrawing's pixels in place of
-// its color, times the same coverage. A shape's
+// its color, times the same coverage, cached with the picture so a still frame
+// doesn't paint it again. A shape's
 // stroke (HK-5) is then its outline polygon from HaloOutlines in the stroke's
 // color, with the same blend and opacity. An outline, mask or composite that fails draws nothing
 // and isn't counted. A text item (VP-5) is its TextRasterizing raster, top
@@ -145,21 +146,25 @@ public struct LiveFrameRendering: FrameRendering {
         }
     }
 
-    /// A solid's placed picture (PH-5) from HaloPlacedDrawing's shared cache,
-    /// times its outline's coverage; nil, so the solid draws its color, with
+    /// A solid's placed picture (PH-5) times its outline's coverage, both kept
+    /// in HaloPlacedDrawing's shared cache; nil, so the solid draws its color, with
     /// no picture, a refused outline or bytes that don't decode.
     static func placedFill(
         _ item: HaloDrawItem, width: Int, height: Int, scaleX sx: Double, scaleY sy: Double
     ) -> PixelBuffer? {
         guard item.kind == .solid, let asset = item.placedAsset, let image = item.placedImage,
               let outline = HaloOutlines.outline(of: item, scale: max(sx, sy)),
-              let picture = try? HaloPlacedDrawing.shared.withLock({
-                  try $0.source(asset, image, matrix: item.matrix, width: width, height: height, scaleX: sx, scaleY: sy)
+              let clipped = try? HaloPlacedDrawing.shared.withLock({
+                  try $0.source(
+                      asset, image, matrix: item.matrix, width: width, height: height, scaleX: sx, scaleY: sy, outline: outline
+                  ) { picture in
+                      paint(outline, width: width, height: height, scaleX: sx, scaleY: sy) { x, y in
+                          (try? picture.pixel(x: x, y: y)) ?? .clear
+                      }
+                  }
               })
         else { return nil }
-        return paint(outline, width: width, height: height, scaleX: sx, scaleY: sy) { x, y in
-            (try? picture.pixel(x: x, y: y)) ?? .clear
-        }
+        return clipped
     }
 
     /// A `width` × `height` buffer of a shape's stroke color, premultiplied,
