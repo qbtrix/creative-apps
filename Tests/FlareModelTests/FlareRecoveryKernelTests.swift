@@ -146,6 +146,8 @@ import Testing
     @Test func theWindowsFolderIsUnderTheRootAndOffWhenStateIsIgnored() throws {
         let (home, arguments) = Self.home()
         #expect(FlareWorkspace.recoveryFolder(arguments: [], home: home, ignoresState: true) == nil)
+        // A test process's bundle path moves the support folder to a temp one (#5221) but names no store of its own.
+        #expect(FlareWorkspace.recoveryFolder(arguments: ["/b/X.xctest"], home: home, ignoresState: true) == nil)
         #expect(FlareWorkspace.recoveryFolder(arguments: [SuiteLocations.supportDirFlag, ""], home: home,
                                               ignoresState: true) == nil)
         #expect(FlareWorkspace.recoveryFolder(arguments: arguments, home: home, ignoresState: true) != nil)

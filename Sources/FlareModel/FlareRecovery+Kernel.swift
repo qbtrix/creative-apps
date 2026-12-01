@@ -60,8 +60,8 @@ extension FlareWorkspace {
     /// for no saved state (the journeys' `-ApplePersistenceIgnoreState`), which turns autosave off, unless it also
     /// names its own store with `-SuiteSupportDir` (the recovery journey's), as the old `-FlareRecoveryFile` did.
     public static func recoveryFolder(arguments: [String], home: String, ignoresState: Bool) -> RecoveryFolder? {
-        let ownStore = SuiteLocations.supportFolder(arguments: arguments, home: home)
-            != SuiteLocations.supportFolder(arguments: [], home: home)
+        let ownStore = arguments.firstIndex(of: SuiteLocations.supportDirFlag)
+            .map { arguments.indices.contains($0 + 1) && !arguments[$0 + 1].isEmpty } ?? false
         guard !ignoresState || ownStore else { return nil }
         let store = FileStore(folder: SuiteLocations.appFolder("Flare", arguments: arguments, home: home))
         return RecoveryFolder(store: store, ext: recoveryExtension)
