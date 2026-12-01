@@ -95,7 +95,7 @@ public struct SuiteFileCommands: Commands {
                         Button(target.displayName) { openIn(target) }
                             .accessibilityIdentifier(SuiteFileControlID.openIn(target))
                     case .reason(let reason):
-                        Button(reason) {}.disabled(true)
+                        Text(reason)  // a Text row is a disabled menu item
                     }
                 }
             }
