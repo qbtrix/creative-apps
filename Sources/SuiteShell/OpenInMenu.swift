@@ -1,8 +1,7 @@
 // OpenInMenu.swift (file-flow SF-2 on the fakes, SF-3 views): File > Open Recent ▸ and Open In ▸, after the
 // app's Open… item. Open Recent lists the app's files newest first with Clear Menu, or a disabled
 // "No Recent Files". Open In lists the open document's other readers, or stays off with its reason: "Open a
-// document first." with none open, else the routing slot's sentence, as its one disabled row: a submenu
-// SwiftUI first builds empty keeps no rows once targets arrive (#6453). `SuiteFileMenu` is what both show.
+// document first." with none open, else the routing slot's sentence. `SuiteFileMenu` is what both show.
 import SuiteKernel
 import SuiteModel
 import SwiftUI
@@ -35,14 +34,6 @@ public enum SuiteFileControlID {
     public let openInHelp: String?
 
     public var recentsEmpty: Bool { recents.isEmpty }
-
-    /// One row of Open In ▸: a target app, or the disabled reason it is off.
-    public enum OpenInRow: Hashable { case target(SuiteApp), reason(String) }
-
-    /// Open In ▸'s rows, never empty: the targets, or the reason as the one row.
-    public var openInRows: [OpenInRow] {
-        openInTargets.isEmpty ? [.reason(openInHelp ?? Self.openFirst)] : openInTargets.map { .target($0) }
-    }
 
     public init(app: SuiteApp, bridge: SuiteDocumentsBridge, document: SuiteDocumentRef? = nil) {
         recents = bridge.recents(for: app)
@@ -89,14 +80,9 @@ public struct SuiteFileCommands: Commands {
             }
             .accessibilityIdentifier(SuiteFileControlID.openRecent)
             Menu("Open In") {
-                ForEach(menu.openInRows, id: \.self) { row in
-                    switch row {
-                    case .target(let target):
-                        Button(target.displayName) { openIn(target) }
-                            .accessibilityIdentifier(SuiteFileControlID.openIn(target))
-                    case .reason(let reason):
-                        Button(reason) {}.disabled(true)
-                    }
+                ForEach(menu.openInTargets, id: \.self) { target in
+                    Button(target.displayName) { openIn(target) }
+                        .accessibilityIdentifier(SuiteFileControlID.openIn(target))
                 }
             }
             .disabled(menu.openInTargets.isEmpty)
