@@ -1,8 +1,7 @@
 // OpenInMenu.swift (file-flow SF-2 on the fakes, SF-3 views): File > Open Recent ▸ and Open In ▸, after the
 // app's Open… item. Open Recent lists the app's files newest first with Clear Menu, or a disabled
 // "No Recent Files". Open In lists the open document's other readers, or stays off with its reason: "Open a
-// document first." with none open, else the routing slot's sentence; its menu is rebuilt whenever that target list
-// changes, so a submenu first built empty still fills in. `SuiteFileMenu` is what both show.
+// document first." with none open, else the routing slot's sentence. `SuiteFileMenu` is what both show.
 import SuiteKernel
 import SuiteModel
 import SwiftUI
@@ -89,9 +88,6 @@ public struct SuiteFileCommands: Commands {
             .disabled(menu.openInTargets.isEmpty)
             .help(menu.openInHelp ?? "")
             .accessibilityIdentifier(SuiteFileControlID.openIn)
-            // A new identity per target list: a Menu first built empty (an app launching before its window's
-            // document lands) took the enabled state later but never its items, so Open In stayed blank (#6453).
-            .id(menu.openInTargets)
         }
     }
 
