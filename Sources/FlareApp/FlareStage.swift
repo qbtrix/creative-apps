@@ -4,7 +4,8 @@
 // samples run on a FlareLiveDrag, a copy of the model in this view's own state, so only the stage redraws per sample
 // and the window's body doesn't (#1792); its art and marks come from that copy while it lasts. Mouse-up sends the
 // last sample as `.stage(.dragChanged)` (the gesture's start, Shift and Option and the zoom), then `.stage(.endDrag)`,
-// so the window changes once; Escape drops the copy before the window's `toolKey` cancels. A tool letter (V A R E P U) chooses its tool through SuiteUI's ToolKeys, and a drag reads Shift and Option
+// so the window changes once; a TRANSFORM scrub's values show the same way, from the window's FlareLiveScrub copy
+// (#6461); Escape drops the copy before the window's `toolKey` cancels. A tool letter (V A R E P U) chooses its tool through SuiteUI's ToolKeys, and a drag reads Shift and Option
 // through its KeyModifiers (AC-tools); every other key goes to `onKey` (the window's `toolKey`). The floating
 // glass palette lists FlareTool.allCases, each with `model.toolHelp` as its reason when it can't act, then Finish
 // Path with `model.finishPathHelp`; it sits inside the vertical ruler. Under the stage the window's one
@@ -33,6 +34,8 @@ struct FlareStage: View {
     let showsGuides: Bool
     let perform: @MainActor (FlareIntent) -> Void
     let help: @MainActor (FlareIntent) -> String?
+    /// The window's TRANSFORM scrub box: its copy's art, marks and selection show while a scrub lasts.
+    var liveScrub: FlareLiveScrub? = nil
     /// A key the stage doesn't take itself; the window passes `toolKey` (Escape, Return).
     var onKey: @MainActor (KeyPress) -> KeyPress.Result = { _ in .ignored }
     /// The rate playback measured, from FlareCanvas's SuitePlaybackDriver; nil while paused.
@@ -141,11 +144,11 @@ struct FlareStage: View {
             onDrag: { previous, current in drag(from: previous, to: current, scale: scale) },
             onDragEnd: endDrag, onKey: key, onRulerDrag: { rulerDrag($0) }
         ) {
-            if let list = live?.movePreview ?? model.stageList { FlareStageArt(list: list, zoom: scale).drawingGroup() }
+            if let list = live?.movePreview ?? scrubbed.stageList { FlareStageArt(list: list, zoom: scale).drawingGroup() }
         } overlay: {
-            FlareStageOverlay(marks: live?.stageMarks ?? model.stageMarks, zoom: scale)
-            FlareStageSelection(model: model, zoom: scale, perform: perform)
-            FlarePathEditLayer(model: live?.shown ?? model, zoom: scale)
+            FlareStageOverlay(marks: live?.stageMarks ?? scrubbed.stageMarks, zoom: scale)
+            FlareStageSelection(model: scrubbed, zoom: scale, perform: perform)
+            FlarePathEditLayer(model: live?.shown ?? scrubbed, zoom: scale)
             FlareStageGuides(
                 model: model, zoom: scale, showsGuides: showsGuides, showsRulers: showsRulers,
                 drag: liveGuide ?? guideDrag, perform: perform)
@@ -158,6 +161,9 @@ struct FlareStage: View {
         }
         .modifier(FlareStageContextMenu(model: model, zoom: scale, perform: perform))
     }
+
+    /// The model, or a TRANSFORM scrub's copy while one lasts; read only here, so a scrub value runs this body alone.
+    private var scrubbed: FlareWorkspace { liveScrub?.shown ?? model }
 
     /// One pointer move, on the live copy (made from the model at the drag's first sample, or the first after
     /// Escape): the gesture keeps the point it started at, so the Model sees one gesture.

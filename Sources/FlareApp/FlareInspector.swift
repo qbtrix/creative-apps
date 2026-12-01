@@ -37,6 +37,8 @@ struct FlareInspector<Easing: View>: View {
     let model: FlareWorkspace
     let tab: FlareInspectorTab
     let perform: @MainActor (FlareIntent) -> Void
+    /// The window's TRANSFORM scrub box; only the TRANSFORM rows read it.
+    var liveScrub: FlareLiveScrub? = nil
     let easing: Easing
     /// The Shape tool's options, set by the window while that tool is active.
     var shape: FlareShapeOptions? = nil
@@ -89,7 +91,7 @@ struct FlareInspector<Easing: View>: View {
                 FlareInspectorGeometry(
                     rows: model.animatedProperties,
                     rowHelp: FlareWindow.inspectorHelp(.scrub(property: "", value: 0, dragStart: 0), in: model),
-                    keyHelp: FlareWindow.inspectorHelp(.toggleKey(""), in: model), perform: perform)
+                    keyHelp: FlareWindow.inspectorHelp(.toggleKey(""), in: model), perform: perform, live: liveScrub)
                 if let paint = model.paint {
                     FlareInspectorFill(
                         paint: paint, reasonFor: { FlareWindow.inspectorHelp($0, in: model) }, perform: perform,
