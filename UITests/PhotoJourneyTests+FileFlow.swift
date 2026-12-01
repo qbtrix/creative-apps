@@ -6,7 +6,9 @@
 // File > Open In ▸ Library hands the image to Library. The files are dragged from a small window the test
 // runner shows (Journey+FileDrag.swift), each held a second over the canvas before the release, as Flare's
 // and Photo's drop-fit journeys do (without it a drop was sometimes refused, operation 0). The marks are read after the drag returns, about 4 s after the drop,
-// so Photo launches with `-SuiteDropLinger 15` to keep each mark up past its 3 s.
+// so Photo launches with `-SuiteDropLinger 15` to keep each mark up past its 3 s. Library is found by its running
+// bundle's URL, since Launch Services may not know its id yet when Open In has just started it.
+import AppKit
 import XCTest
 
 final class PhotoFileFlowJourneyTests: XCTestCase {
@@ -90,8 +92,21 @@ final class PhotoFileFlowJourneyTests: XCTestCase {
         let library = file.menuItems["Library"]
         XCTAssert(library.waitForExistence(timeout: 5), "Open In doesn't offer Library")
         library.click()
-        let libraryApp = XCUIApplication(bundleIdentifier: "org.creativesuite.library")
+        let libraryApp = try XCTUnwrap(Self.started("org.creativesuite.library"), "Open In ▸ Library didn't start Library")
         XCTAssert(libraryApp.wait(for: .runningForeground, timeout: 30), "Open In ▸ Library didn't open Library")
         libraryApp.terminate()
+    }
+
+    /// The app with `bundleID` once it runs, by its bundle's URL, or nil after 30 s. `XCUIApplication(bundleIdentifier:)`
+    /// raises while Launch Services hasn't registered an app just started by path (AfterGlowJourneyTests+Switch.swift).
+    @MainActor private static func started(_ bundleID: String) -> XCUIApplication? {
+        let deadline = Date(timeIntervalSinceNow: 30)
+        repeat {
+            let process = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID)
+                .first { !$0.isTerminated && $0.bundleURL != nil }
+            if let url = process?.bundleURL { return XCUIApplication(url: url) }
+            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.25))
+        } while Date() < deadline
+        return nil
     }
 }
