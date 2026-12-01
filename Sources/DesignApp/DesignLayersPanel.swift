@@ -39,8 +39,10 @@
 // go into (`layerDropLine`, which shows nothing for a drop the Model refuses).
 // The drag is the system's (`onDrag` on each row, a `DropDelegate` on each row):
 // a gesture of the row's own inside the List never saw the pointer move once the
-// list's table took the press (#3427). The line is the panel's own state, written
-// only when it moves, and the dragged id and the rows' heights sit in a box
+// list's table took the press (#3427). A row zeroes the list's vertical cell
+// insets and fills the row height, so the drop targets tile the list with no
+// dead band where a drag shows no line and a release drops nothing (#3667).
+// The line is the panel's own state, written only when it moves, and the dragged id and the rows' heights sit in a box
 // nothing observes, so a drag never runs the editor's body; the drop sends one
 // `.moveLayer` (`layerDrop`), one "Move Layer" step. A page
 // with no layers says so and points at the Frame tool. The rename refusal state
@@ -364,6 +366,8 @@ private struct DesignLayerRow: View {
     var isDisclosureLabel = false
     /// The row holds the list's highlight: a hidden layer's name then reads in the primary color.
     var isSelected = false
+    /// The list's row height: the row fills it (with no cell insets), so drop targets meet edge to edge.
+    @Environment(\.defaultMinListRowHeight) private var rowHeight
 
     var body: some View {
         let id = node.id
@@ -386,6 +390,8 @@ private struct DesignLayerRow: View {
         .truncationMode(.middle)
         .foregroundStyle((hiddenAbove || node.isHidden) && !isSelected ? SuiteColor.textSecondary : Color.primary)
         .simultaneousGesture(TapGesture().modifiers(.shift).onEnded { perform(.toggleSelect(id)) })
+        .frame(minHeight: rowHeight)
+        .contentShape(Rectangle())
         .background { if line == .into { RoundedRectangle(cornerRadius: SuiteRadius.row).fill(SuiteColor.dragFill) } }
         .overlay(alignment: line == .above ? .top : .bottom) {
             if line == .above || line == .below {
@@ -401,5 +407,6 @@ private struct DesignLayerRow: View {
         .onDrop(of: [.plainText], delegate: DesignLayerDropTarget(rowID: id, drag: drag))
         .accessibilityElement(children: isDisclosureLabel ? .combine : .contain)
         .accessibilityIdentifier("design.layer.\(id)")
+        .listRowInsets(.vertical, 0)
     }
 }
