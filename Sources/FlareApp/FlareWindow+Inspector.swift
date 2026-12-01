@@ -1,6 +1,7 @@
 // FlareWindow+Inspector.swift: the router's inspector area
 // (FlareWindow+Router.swift). Every `.inspector` intent goes to its Model
-// call; `inspectorHelp(_:in:)` says why one can't act, and the inspector's
+// call, but a TRANSFORM scrub's values go to `liveScrub` until `.endScrub` lands
+// the last one (FlareLiveScrub.swift); `inspectorHelp(_:in:)` says why one can't act, and the inspector's
 // rows read the same reason the menus do.
 import FlareCore
 import FlareModel
@@ -11,8 +12,8 @@ extension FlareWindow {
     func performInspector(_ intent: FlareIntent.Inspector) {
         switch intent {
         case .showTab(let id): if let tab = FlareInspectorTab(rawValue: id), FlareInspectorTab.shown.contains(tab) { inspectorTab = tab }
-        case let .scrub(property, value, start): model.setProperty(property, to: value, dragStart: start)
-        case .endScrub: model.endPropertyScrub()
+        case let .scrub(property, value, start): liveScrub.scrub(property, to: value, dragStart: start, on: model)
+        case .endScrub: liveScrub.land(into: &model)
         case .toggleAnimated(let property), .toggleKey(let property):
             if let paint = FlareWorkspace.PaintKey(rawValue: property) { model.togglePaintKey(paint) }
             else if case .toggleKey = intent { model.toggleKey(property) }
