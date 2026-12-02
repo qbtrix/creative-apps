@@ -7,7 +7,8 @@
 // that fits is unchanged, one past an edge moves inside, and an empty or
 // non-finite visible frame changes nothing. The sizing view keeps its window
 // inside a visible frame that shrinks later with no notification (the Dock
-// growing for a tile mid-journey). macOS only.
+// growing for a tile mid-journey), and ends at AppKit's constrainFrameRect
+// when that is tighter than the visible frame it was given (#5908). macOS only.
 import AppKit
 import SwiftUI
 import Testing
@@ -66,6 +67,28 @@ import Testing
         screen.visible = NSRect(x: 0, y: 63, width: 1024, height: 674)
         try await Task.sleep(for: .milliseconds(300))
         #expect(window.frame == screen.visible, "the window stayed at \(window.frame) when the visible frame shrank")
+    }
+
+    /// #5908: on the runner the app's `visibleFrame` read 677 where AppKit's own placement (and the
+    /// journey) gave 674, so every sized window sat 3 pt into the Dock. The sizer takes AppKit's
+    /// `constrainFrameRect(_:to:)` over its own fit: a window that constrains 3 pt shorter ends there.
+    @MainActor @Test func theWindowKeepsAppKitsTighterConstraint() async throws {
+        final class Constrained: NSWindow {
+            override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect {
+                var rect = frameRect
+                if rect.minY < 3 { rect.size.height -= 3 - rect.minY; rect.origin.y = 3 }
+                return rect
+            }
+        }
+        let stale = NSRect(x: 0, y: 0, width: 1024, height: 677)
+        let view = SuiteWindowSizingView(requested: CGSize(width: 1024, height: 768), every: .milliseconds(20), visible: { _ in stale })
+        let window = Constrained(
+            contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        window.contentView = view
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(window.frame == NSRect(x: 0, y: 3, width: 1024, height: 674), "the window kept the stale fit: \(window.frame)")
     }
 
     @Test func theFlagGivesItsSize() {
