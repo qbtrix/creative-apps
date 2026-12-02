@@ -140,10 +140,13 @@ final class CanvasRenderer {
 
     /// The window closed: drops what waits and cancels the render in flight, whose tiles stop at the next one
     /// and whose picture never lands. `isRendering` stays until that render's `finished`, so a `show` meanwhile
-    /// waits for it instead of starting a second; a later `show` draws again.
+    /// waits for it instead of starting a second; a later `show` draws again. It stops following the rendering
+    /// choice too: the choice outlives the window and holds `follow`'s redraw, which holds the window's state
+    /// (the document and this renderer), so a kept watch never frees a closed window.
     func stop() {
         (waiting, liftWaiting) = (nil, nil)
         running?.cancel()
+        following = nil
     }
 
     #if DEBUG
