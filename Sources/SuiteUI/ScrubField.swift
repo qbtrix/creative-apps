@@ -118,7 +118,7 @@ public struct ScrubField: View {
         let radius = bar == nil ? SuiteRadius.field : SuiteRadius.row
         // The keys go to the field before the menu bar while it holds them (ScrubKeyMonitor).
         let holdsKeys = isFocused && !editing && isEnabled && activeState == .key
-        let _ = (keys.handle = { take($0) })
+        let _ = handKeys(holdsKeys)
         Group {
             if let bar { barBody(bar) } else { valueText(SuiteColor.textPrimary) }
         }
@@ -320,6 +320,12 @@ public struct ScrubField: View {
         case .return, .space: return take(.type) ? .handled : .ignored
         default: return .ignored
         }
+    }
+
+    /// Gives the monitor this body's `take` while the field holds the keys, and nothing otherwise: the handler
+    /// holds this field, and with it the monitor in its state.
+    private func handKeys(_ holds: Bool) {
+        if holds { keys.handle = { take($0) } } else { keys.handle = nil }
     }
 
     /// A key on the field, from its own key press or ScrubKeyMonitor: an arrow steps it, Home and End take a bar

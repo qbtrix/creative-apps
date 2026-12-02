@@ -1,5 +1,7 @@
 // StrokePacerTests.swift: the pacer's spacing and batching, pen pressure and
-// the brush ring's size at the zoom (EK-30, #953).
+// the brush ring's size at the zoom (EK-30, #953). A stopped pacer lets go of
+// the drag's closure: a window's closure holds the window's state, the pacer
+// included, so a kept one kept every closed window's document alive.
 import Foundation
 import Testing
 
@@ -19,6 +21,24 @@ import Testing
         #expect(calls == [[0]])
         pacer.stop()
         #expect(calls == [[0], [1, 2]])
+    }
+
+    /// What a drag's closure holds on to; the window's document and renderer in Photo.
+    private final class Held {}
+
+    @MainActor @Test func aStoppedPacerLetsGoOfTheDragsClosure() {
+        let pacer = SuiteStrokePacer<Int>(spacing: .milliseconds(50))
+        weak var held: Held?
+        var applied = 0
+        do {
+            let state = Held()
+            held = state
+            for x in 0..<3 { pacer.add(x) { [state] in _ = state; applied += $0.count } }
+        }
+        #expect(held != nil, "the pacer dropped the closure while samples still waited")
+        pacer.stop()
+        #expect(applied == 3)
+        #expect(held == nil, "the stopped pacer still holds the drag's closure, and what it captured")
     }
 
     @Test func pressureAndRing() {
