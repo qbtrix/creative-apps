@@ -94,6 +94,20 @@ extension LibraryCatalog {
         return Self.loupeReadout(for: photo, position: position)
     }
 
+    /// The readout without its cull summary, "IMG_0055  ·  1 of 60": the text the
+    /// loupe draws beside the photo's cull marks. Nil outside the loupe.
+    public var loupeTitle: String? {
+        guard let position = loupePosition, let photo = loupeItem else { return nil }
+        return "\(photo.name)  ·  \(position)"
+    }
+
+    /// What the loupe's confirmation capsule says: the change ("3 stars"), then
+    /// the culled photo's name once Auto Advance shows another. Nil with none.
+    public var cullConfirmationText: String? {
+        guard let shown = cullConfirmation else { return nil }
+        return loupeItem?.name == shown.photoName ? shown.text : "\(shown.text)  ·  \(shown.photoName)"
+    }
+
     /// The readout for `photo` at `position` ("1 of 60"), so a key's change shows in the loupe (#1661).
     public static func loupeReadout(for photo: PhotoItem, position: String) -> String {
         "\(photo.name)  ·  \(position)  ·  \(photo.cullSummary)"

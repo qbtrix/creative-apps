@@ -5,7 +5,8 @@
 // trace. With Auto Advance on, a rating or a flag in the loupe moves the loupe
 // to the photo `services.culling.advance` picks, or back to the grid when
 // nothing is left to show; a label, the grid and undo never move it (CU-3,
-// #426). Linux-safe.
+// #426). A cull in the loupe leaves `cullConfirmation`, which the loupe
+// shows briefly; moving or leaving the loupe drops it (#3634). Linux-safe.
 #if canImport(FoundationEssentials)
 import FoundationEssentials
 #else
@@ -47,7 +48,15 @@ extension LibraryCatalog {
             if let updated = changed[photo.id] { photo = updated }
         }
         cullError = nil
+        // The loupe culls one photo; its name comes from `changed`, not a scan of `items`.
+        let culledName = mode == .loupe ? ids.first.flatMap { changed[$0]?.name } : nil
+        let serial = (cullConfirmation?.serial ?? 0) + 1  // read before the advance drops it
         if advance, autoAdvance, change.advancesLoupe { advanceLoupe(before: beforeOrder) }
+        // After the advance, whose focus change drops the previous one.
+        if mode == .loupe, let culledName {
+            cullConfirmation = CullConfirmation(
+                change: change, photoName: culledName, serial: serial)
+        }
     }
 
     /// The photos with `ids`, the only ones the rules change. One id (the
@@ -105,6 +114,33 @@ extension CullChange {
         switch self {
         case .rating, .flag: true
         case .label: false
+        }
+    }
+}
+
+/// What the loupe confirms after a cull: the change, the photo it went to
+/// (Auto Advance may already show the next one), and a serial that moves on
+/// every cull, so the same key twice shows twice.
+public struct CullConfirmation: Hashable, Sendable {
+    public let change: CullChange
+    public let photoName: String
+    public let serial: Int
+
+    public init(change: CullChange, photoName: String, serial: Int) {
+        self.change = change
+        self.photoName = photoName
+        self.serial = serial
+    }
+
+    /// "3 stars", "No stars", "Picked", "Rejected", "Flag cleared", "Red label", "Label cleared".
+    public var text: String {
+        switch change {
+        case .rating(let stars): stars == 0 ? "No stars" : stars == 1 ? "1 star" : "\(stars) stars"
+        case .flag(.pick): "Picked"
+        case .flag(.reject): "Rejected"
+        case .flag(.none): "Flag cleared"
+        case .label(let label?): "\(label.rawValue) label"
+        case .label(nil): "Label cleared"
         }
     }
 }

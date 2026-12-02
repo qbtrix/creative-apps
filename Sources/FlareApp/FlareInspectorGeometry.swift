@@ -4,7 +4,8 @@
 // (`flare.inspector.<property>`, "Mixed" when the layers differ, stepping by
 // its last shown place; opacity shown in %) and a KeyframeButton
 // (`flare.inspector.<property>.key`). A scrub sends `.scrub` with its start
-// value, then `.endScrub`: one undo step. Keys are disabled, with the router's
+// value, then `.endScrub`: one undo step. While a scrub lasts the rows read the
+// window's FlareLiveScrub copy, the only views besides the stage that run per value (#6461). Keys are disabled, with the router's
 // reason as their tooltip, unless exactly one layer is selected.
 import FlareModel
 import SuiteUI
@@ -16,10 +17,12 @@ struct FlareInspectorGeometry: View {
     let rowHelp: String?
     let keyHelp: String?
     let perform: @MainActor (FlareIntent) -> Void
+    /// The window's scrub box: while a scrub lasts the rows show its copy, so a value runs this section alone.
+    var live: FlareLiveScrub? = nil
 
     var body: some View {
         InspectorSection("Transform") {
-            ForEach(rows, id: \.name) { row in
+            ForEach(live?.shown?.animatedProperties ?? rows, id: \.name) { row in
                 FlareGeometryRow(row: row, rowHelp: rowHelp, keyHelp: keyHelp, perform: perform)
             }
         }
