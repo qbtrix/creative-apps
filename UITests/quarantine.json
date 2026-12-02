@@ -84,13 +84,6 @@
     "scope": "all"
   },
   {
-    "test": "AppSnapshotTests.BodyCountSuites/RenderBudgetRetouchTests/removeStrokeInThreeBodies",
-    "owner": "#6058",
-    "reason": "Same stroke and runner time limit as removeStrokeTiming (run 40873585545). Owned by #6058; renewed 10-31 for 48 h, the owner issue is still open. Renewed 11-01 to 11-04: owner still open; beta-cut fixes in progress. Renewed 11-11 to 11-18: deferred past beta (captain 11-05); owner still open. Renewed 11-25 to 12-02: lapsed while the factory was paused 11-23 to 11-25 for usage; owner still open. Renewed 11-30 to 12-07: owner still open; renewed early because full-speed running may use up the weekly usage before 12-02.",
-    "expires": "2026-12-07",
-    "scope": "all"
-  },
-  {
     "test": "AppSnapshotTests.BodyCountSuites/RenderBudgetPhotoOverlayDragTests/overlayDraggerDoesNoPixelWorkUntilTheRelease",
     "owner": "#6075",
     "reason": "New with #6039. On GitHub's GPU-less macOS runner every tool's case waits out its 300 s limit in the shared PixelMover settle and idle wait, the same wait #6075 owns, so the shard hits its 75 min timeout (run 40951412671). The marquee and lasso drags stay covered by GestureContractTests' photo rows. Owned by #6075; renewed 10-31 for 48 h, the owner issue is still open. Renewed 11-01 to 11-04: owner still open; beta-cut fixes in progress. Renewed 11-11 to 11-18: deferred past beta (captain 11-05); owner still open. Renewed 11-25 to 12-02: lapsed while the factory was paused 11-23 to 11-25 for usage; owner still open. Renewed 11-30 to 12-07: owner still open; renewed early because full-speed running may use up the weekly usage before 12-02.",
