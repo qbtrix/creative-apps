@@ -1,7 +1,8 @@
 // LibraryAutoAdvanceSnapshots.swift: the cull area's two outcomes (cull
 // CU-5), in Light and Dark: the loupe on the next photo after a 3-star rating
 // with Auto Advance on (under the name sort, IMG_0001 rated, the loupe on
-// IMG_0002, beside IMG_0001's MetadataInspector showing its 3 stars and the
+// IMG_0002 with the "3 stars  ·  IMG_0001" confirmation capsule over the
+// photo (#3634), beside IMG_0001's MetadataInspector showing its 3 stars and the
 // loupe's value; that inspector is read from a copy back on the grid), and
 // the refused-change notice (the fakes in fail mode) with its close button
 // over the grid. Built only through the
@@ -37,6 +38,7 @@ import Testing
         #expect(ratedMetadata.title.contains("IMG_0001"), "the inspector shows \(ratedMetadata.title)")
         #expect(ratedMetadata.rating == .value(3))
         #expect(catalog.loupeItem?.name == "IMG_0002")
+        #expect(catalog.cullConfirmationText == "3 stars  ·  IMG_0001")
         #expect(catalog.loupePosition?.hasPrefix("2 of ") == true, "the loupe sits at \(catalog.loupePosition ?? "nothing")")
         let value = try #require(catalog.loupeValue)
         for scheme in [ColorScheme.light, .dark] {

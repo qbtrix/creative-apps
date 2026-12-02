@@ -15,18 +15,54 @@
 // layer's style as the kernel's TextStyle, the font picker listing this
 // Mac's families; disabled with `textStylesHelp` until TS-8 routes their
 // intents to Design's text commands, when they replace the rows above.
+// Both font lists come from `DesignFontLists.shared`, which DesignApp warms
+// off the main thread at launch: built at first display, they cost 135 ms
+// of a gesture's first step (#6373 box 3e).
 import AppKit
+import CoreText
 import DesignModel
 import SuiteKernel
+import SuiteModel
 import SuiteShell
 import SuiteUI
 import SwiftUI
+import Synchronization
 
 /// Whether the Size field is mid-drag, and the size it will commit when the drag ends.
 /// Not observed, so a drag sample writes nothing SwiftUI watches.
 @MainActor final class TextSizeScrub {
     var dragging = false
     var pending: Double?
+}
+
+/// The text inspector's font lists, built once. `warm()` builds them off the main thread at launch; a read
+/// before that finishes waits for it (or builds them itself when nothing warmed them).
+final class DesignFontLists: Sendable {
+    /// The Family picker's names ("System" first, then this Mac's visible families) and the shared rows'
+    /// families with their faces; `builtOnMainThread` says where they were built.
+    struct Lists: Sendable {
+        let names: [String], families: [FontFamily], builtOnMainThread: Bool
+    }
+
+    static let shared = DesignFontLists()
+    private let built = Mutex<Lists?>(nil)
+
+    /// The lists, built on first read; the lock is held while building so two readers never build twice.
+    var lists: Lists {
+        built.withLock { stored in
+            if let stored { return stored }
+            let names = CTFontManagerCopyAvailableFontFamilyNames() as? [String] ?? []
+            let made = Lists(names: ["System"] + names, families: FontCatalog().families(),
+                             builtOnMainThread: Thread.isMainThread)
+            stored = made
+            return made
+        }
+    }
+
+    /// Builds the lists on a background thread; the task ends when they're built.
+    @discardableResult func warm() -> Task<Void, Never> {
+        Task.detached(priority: .utility) { _ = self.lists }
+    }
 }
 
 /// The selected layers' Text section: Family, Size, Weight, Alignment and Width.
@@ -50,8 +86,6 @@ struct DesignInspectorText: View {
         InspectorOption(id: false, title: "Auto width"), InspectorOption(id: true, title: "Fixed width"),
     ]
 
-    /// "System" first, then the families installed on this Mac.
-    private static let families: [String] = ["System"] + NSFontManager.shared.availableFontFamilies
 
     /// The style every selected text layer shares, or nil ("Mixed") when they differ. With no text
     /// layer selected the rows show the default style, disabled with the reason.
@@ -95,7 +129,7 @@ struct DesignInspectorText: View {
                 }
                 if let help { InspectorNote(help) }
                 if let kernel = textStyle {
-                    TextStyleRows(style: kernel, families: Self.fontFamilies, help: Self.textStylesHelp) { _ in }
+                    TextStyleRows(style: kernel, families: DesignFontLists.shared.lists.families, help: Self.textStylesHelp) { _ in }
                 }
             }
         }
@@ -104,8 +138,6 @@ struct DesignInspectorText: View {
     /// Why the shared text style rows can't act yet: their intents reach Design's text commands in TS-8.
     nonisolated static let textStylesHelp = "Text styles aren't connected in this window yet."
 
-    /// The font families the shared rows' picker lists: this Mac's, read once.
-    nonisolated static let fontFamilies = FontCatalog().families()
 
     /// The selected text layers' style as the kernel's (the first text layer's when mixed); nil with no text layer.
     var textStyle: TextStyle? {
@@ -131,7 +163,7 @@ struct DesignInspectorText: View {
     /// The Family picker; a mixed selection shows "Mixed" until a family is picked.
     private func familyRow(_ style: DesignTextStyle?, help: String?) -> some View {
         let current = style?.family ?? ""
-        var names = Self.families
+        var names = DesignFontLists.shared.lists.names
         if !current.isEmpty, !names.contains(current) { names.insert(current, at: 0) }
         let options = (current.isEmpty ? [InspectorOption(id: "", title: "Mixed")] : [])
             + names.map { InspectorOption(id: $0, title: $0) }

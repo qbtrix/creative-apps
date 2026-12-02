@@ -96,9 +96,16 @@ public struct ExportSheetRows: Hashable, Sendable {
         return shown + [line == nil ? .cancel : .dismiss, .start]
     }
 
-    /// Why Export can't run now, nil when it can: the run is under way or done, or the host's `blocked` reason
-    /// for the pick as it stands ("Select a layer first.").
-    public func startHelp(blocked: String?) -> String? { editable ? blocked : "The \(verb.rawValue) is already under way or done." }
+    /// Why Export can't run now, nil when it can: the run is under way or done, the Size row's readout is a
+    /// refusal (its own words), or the host's `blocked` reason for the pick as it stands ("Select a layer first.").
+    public func startHelp(blocked: String?) -> String? {
+        guard editable else { return "The \(verb.rawValue) is already under way or done." }
+        for case .pixels(let size, let w, let h) in rows {
+            let shown = Self.readout(size, source: (w, h))
+            if shown.refused { return shown.text }
+        }
+        return blocked
+    }
 
     /// Columns for the Format chips: up to four formats fill one row (no empty column, no orphan chip), more wrap by three.
     public static func formatColumns(_ count: Int) -> Int { count <= 4 ? max(count, 1) : 3 }

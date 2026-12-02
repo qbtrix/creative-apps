@@ -1,7 +1,7 @@
 // Output.swift (afterglow-cli CL-4): one JSON object per run, keys sorted,
 // `{"ok":true,...}` or `{"ok":false,"error":{kind,message,issues?}}`, plus one
 // stderr line on failure. `Refusal` maps each error to its sysexits code:
-// usage 64, data 65, unavailable/notBuilt 69, failed 70, exists 73, io 74.
+// usage 64, data 65 (a refused export option among them), unavailable/notBuilt 69, failed 70, exists 73, io 74.
 #if canImport(FoundationEssentials)
 import FoundationEssentials
 #else
@@ -31,6 +31,8 @@ extension Refusal {
         switch error {
         case let refusal as Refusal: self = refusal
         case let error as CatalogError: self.init(catalog: error)
+        case let error as ExportOptionRefusal:
+            self = .data(String(describing: error).replacing(ExportRules.unlockHint, with: ExportRules.stretchHint))
         case CLIIOError.missing(let path): self = .io("there is no file at \(path)")
         case CLIIOError.exists(let path):
             self.init(code: CLI.Exit.cannotCreate, kind: "exists", message: "\(path) already exists; pass --force to replace it")
@@ -44,7 +46,11 @@ extension Refusal {
         case .unknownCommand(let id): self = .usage("unknown command \(id)")
         case .malformedParams(let id, let issues):
             let found = issues.map { "\($0.path.isEmpty ? "/" : $0.path) \($0.message)" }.joined(separator: "; ")
-            self.init(code: CLI.Exit.data, kind: "data", message: "\(id) params don't match its schema: \(found)", issues: issues)
+            // An export option is a person's choice, so its message is words; `issues` keeps the paths for scripts.
+            let sentences = issues.map(SuiteExportOptions.plain).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
+            let message = id == "export" ? sentences.joined(separator: " ")
+                : "\(id) params don't match its schema: \(found)"
+            self.init(code: CLI.Exit.data, kind: "data", message: message, issues: issues)
         case .unavailable(_, let why): self.init(code: CLI.Exit.unavailable, kind: "unavailable", message: why)
         case .notBuilt(let id, let feature): self.init(code: CLI.Exit.unavailable, kind: "notBuilt", message: "\(id) is not built yet (\(feature))")
         case .failed(_, let message): self.init(code: CLI.Exit.failed, kind: "failed", message: message)

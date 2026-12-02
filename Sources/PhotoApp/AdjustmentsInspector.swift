@@ -18,7 +18,11 @@
 // Under Exposure sit the suite's tone rows (tone-controls PT-2): White
 // Balance, Tone, Presence and Sharpen from `settings.tone`, Exposure hidden
 // since Photo's own section shows it, each change out as a ToneIntent through
-// `onTone` and `toneHelp` saying why the rows are off.
+// `onTone`, `toneHelp` saying why the rows are off and `toneRowHelp` why one
+// row is. They show for every target: an adjustment layer of any kind takes
+// tone, and its Sharpen rows say why they're off. Without an Exposure section
+// (a Curves or Levels layer) they follow the layer's own sections
+// (`toneRowsLead`), so the control the layer was added for comes first.
 import PhotoModel
 import SuiteImaging
 import SuiteModel
@@ -33,6 +37,7 @@ struct AdjustmentsInspector: View {
     var sections: [AdjustmentKind] = AdjustmentKind.allCases
     var showsEnable = true
     var toneHelp: String? = nil
+    var toneRowHelp: [ToneSlider: String] = [:]
     var onTone: (ToneIntent) -> Void = { _ in }
 
     var body: some View {
@@ -42,9 +47,7 @@ struct AdjustmentsInspector: View {
                     .exposure(Float($0))
                 }
             }
-            if sections.contains(.exposure) {
-                ToneRows(settings: settings.tone, help: toneHelp, hidden: [.exposure], onIntent: onTone)
-            }
+            if Self.toneRowsLead(sections) { toneRows }
             section(.levels) {
                 HistogramView(histogram, emptyMessage: "No histogram yet.", id: "photo.levels.histogram")
                 levelsRow("Black", settings.blackPoint) { .blackPoint($0) }
@@ -62,8 +65,16 @@ struct AdjustmentsInspector: View {
             section(.blur) {
                 slider("Radius", settings.blurSigma, AdjustmentSettings.sigmaRange, unit: "px", decimals: 1) { .blurSigma($0) }
             }
+            if !Self.toneRowsLead(sections) { toneRows }
         }
     }
+
+    private var toneRows: some View {
+        ToneRows(settings: settings.tone, help: toneHelp, hidden: [.exposure], rowHelp: toneRowHelp, onIntent: onTone)
+    }
+
+    /// Whether the tone rows sit under Exposure, before the other sections; without one they come last.
+    nonisolated static func toneRowsLead(_ sections: [AdjustmentKind]) -> Bool { sections.contains(.exposure) }
 
     /// One section, when `sections` holds it: its enable checkbox (while
     /// `showsEnable`) above its rows, and Reset while it isn't at its defaults.

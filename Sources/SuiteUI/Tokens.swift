@@ -115,6 +115,9 @@ public enum SuiteSize {
     /// sidebar and inspector are never clipped at launch (#215, #579).
     public static let sidebarWidth: (min: CGFloat, ideal: CGFloat, max: CGFloat) = (160, 200, 320)
     public static let inspectorWidth: (min: CGFloat, ideal: CGFloat, max: CGFloat) = (200, 240, 360)
+    /// The room the system's floating sidebar takes past its column: its split view pane is the
+    /// sidebar's width plus this, so the content column starts this much further in (#3080).
+    public static let sidebarMargin: CGFloat = 8
     public static let contentMinimum = CGSize(width: 440, height: 360)
     public static let contentIdealWidth: CGFloat = 560
     /// What the split view's detail column adds around SuiteWindow's content
@@ -167,6 +170,13 @@ public enum SuiteSize {
     public static let capsTracking: CGFloat = 0.7
     public static let studioRow: CGFloat = 28
     public static let studioTick: CGFloat = 2
+    /// The tool options bar (ToolOptionsBar): its fixed height, one Studio row
+    /// with `s` above and below, so the canvas never moves as tools change;
+    /// and the narrowest cell a control gets in it.
+    public static let toolOptionsBar: CGFloat = studioRow + 2 * SuiteSpacing.s
+    public static let toolOptionsCell: CGFloat = 150
+    /// One choice chip in a ToolOptionsBar's single row of chips (ChoiceChips).
+    public static let toolOptionsChip: CGFloat = 76
     /// The curve editor (CurveEditor): its height, a handle, the handle's hit
     /// target and the preview dot.
     public static let curveEditor: CGFloat = 180
