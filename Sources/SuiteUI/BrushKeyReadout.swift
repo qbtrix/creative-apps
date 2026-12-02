@@ -1,5 +1,8 @@
-// BrushKeyReadout.swift (brush-keys BK-5): the capsule a canvas shows for `duration` seconds after a brush key, "Size
-// 25 px" or "Opacity 45%". A new `serial` restarts it; under Reduce Motion it shows without the fade.
+// BrushKeyReadout.swift: KeyReadout, the capsule a canvas shows for a moment after a key (its text after optional
+// marks, with a fade in SuiteMotion.state, none under Reduce Motion; a new `serial` restarts it, nil text hides it at
+// once), and BrushKeyReadout (brush-keys BK-5), the one for a brush key: "Size 25 px" or "Opacity 45%" for 0.8 s.
+// Library's loupe uses KeyReadout to confirm a cull key (#3634). It starts shown, so a snapshot draws it.
+import Accessibility
 import SuiteKernel
 import SwiftUI
 
@@ -30,28 +33,65 @@ public struct BrushKeyReadout: View {
     }
 
     public var body: some View {
+        KeyReadout(
+            text: action.map(Self.text(for:)), serial: serial, duration: Self.duration,
+            identifier: "suite.brush.readout") { EmptyView() }
+    }
+}
+
+/// A capsule that shows `text` after `marks` for `duration` seconds once
+/// `serial` changes, then fades out. Never takes a click. With `announces`,
+/// VoiceOver speaks the text when it shows.
+public struct KeyReadout<Marks: View>: View {
+    private let text: String?
+    private let serial: Int
+    private let duration: Double
+    private let identifier: String
+    private let announces: Bool
+    private let marks: Marks
+    @State private var shown: String?
+    @Environment(\.suiteReduceMotion) private var reduceMotion
+
+    public init(
+        text: String?, serial: Int, duration: Double, identifier: String, announces: Bool = false,
+        @ViewBuilder marks: () -> Marks
+    ) {
+        self.text = text
+        self.serial = serial
+        self.duration = duration
+        self.identifier = identifier
+        self.announces = announces
+        self.marks = marks()
+        _shown = State(initialValue: text)
+    }
+
+    public var body: some View {
         ZStack {
             if let shown {
-                Text(shown)
-                    .font(SuiteFont.pill)
-                    .foregroundStyle(SuiteColor.textPrimary)
-                    .padding(SuiteInset.pill)
-                    .background(SuiteColor.card, in: Capsule())
-                    .overlay(Capsule().strokeBorder(SuiteColor.outline, lineWidth: 1))
-                    .fixedSize()
-                    .transition(.opacity)
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(shown)
-                    .accessibilityValue(shown)
-                    .accessibilityIdentifier("suite.brush.readout")
+                HStack(spacing: SuiteSpacing.xs) {
+                    marks
+                    Text(shown)
+                }
+                .font(SuiteFont.pill)
+                .foregroundStyle(SuiteColor.textPrimary)
+                .padding(SuiteInset.pill)
+                .background(SuiteColor.card, in: Capsule())
+                .overlay(Capsule().strokeBorder(SuiteColor.outline, lineWidth: 1))
+                .fixedSize()
+                .transition(.opacity)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(shown)
+                .accessibilityValue(shown)
+                .accessibilityIdentifier(identifier)
             }
         }
         .animation(SuiteMotion.state(reduceMotion: reduceMotion), value: shown)
         .allowsHitTesting(false)
         .task(id: serial) {
-            guard let action else { return }
-            shown = Self.text(for: action)
-            try? await Task.sleep(for: .seconds(Self.duration))
+            shown = text
+            guard let text else { return }
+            if announces { AccessibilityNotification.Announcement(text).post() }
+            try? await Task.sleep(for: .seconds(duration))
             if !Task.isCancelled { shown = nil }
         }
     }

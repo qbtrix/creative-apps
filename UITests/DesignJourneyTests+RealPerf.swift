@@ -9,8 +9,10 @@
 // runs once. Every gesture goes through Journey.health (Journey+Health.swift):
 // step p95, main-thread surface allocation, the accessibility answer and idle
 // CPU. `testAnimated` opens `animated` (animated(500): 500 keyed rectangles, the live-doc hero's budget
-// fixture, #6373) and drives, held to 8 ms: a sweep of the Frame Ruler (series `ruler-scrub`), then, at
-// frame 60, the Move tool carrying the keyed Rectangle 1 where it shows there (`canvas-drag`), which keys it.
+// fixture, #6373) and drives, held to 8 ms of the app's own work per update (UpdateWork, not the XCUITest round
+// trip): a sweep of the Frame Ruler (series `ruler-scrub.work`), then, at frame 60, the Move tool carrying the
+// keyed Rectangle 1 where it shows there (`canvas-drag.work`), which keys it. It
+// reads the frame off the playhead pill (`suite.timeline.playhead`), whose label is the frame number.
 // Run by `scripts/ui-test perf` only, as Photo's real-perf journeys are.
 import AppKit
 import XCTest
@@ -81,9 +83,11 @@ final class DesignRealPerfJourneyTests: XCTestCase {
             ruler.coordinate(withNormalizedOffset: .zero)
                 .withOffset(CGVector(dx: 8 + frame * (ruler.frame.width - 24) / lastFrame, dy: ruler.frame.height / 2))
         }
-        let frameShown = { Int((ruler.value as? String ?? "").split(separator: " ").last ?? "") ?? -1 }
+        // The pill's label is the frame: XCUITest reads the ruler's "Frame N" value as empty (#262, #6409).
+        let pill = design.element("suite.timeline.playhead")
+        let frameShown = { Int(pill.label) ?? -1 }
 
-        design.health("ruler-scrub", pid: pid, series: "ruler-scrub", budget: 8) {
+        design.health("ruler-scrub", pid: pid, series: "ruler-scrub.work", budget: 8) {
             tick(0).press(forDuration: 0.05, thenDragTo: tick(lastFrame),
                           withVelocity: XCUIGestureVelocity(ruler.frame.width * scale / 3), thenHoldForDuration: 0.05)
             return []
@@ -95,7 +99,7 @@ final class DesignRealPerfJourneyTests: XCTestCase {
         let page = (width: 1440.0, height: 1024.0)
         let at = { (x: Double, y: Double) in artboard.coordinate(withNormalizedOffset: CGVector(dx: x / page.width, dy: y / page.height)) }
         // Rectangle 1 (node-2) at frame 60 sits at 47, 40, 24 x 16 (DesignNodeTimeTests).
-        design.health("keyed-move", pid: pid, series: "canvas-drag", budget: 8) {
+        design.health("keyed-move", pid: pid, series: "canvas-drag.work", budget: 8) {
             let span = artboard.frame.width * 600 / page.width
             at(59, 48).click(forDuration: 0.05, thenDragTo: at(659, 348),
                              withVelocity: XCUIGestureVelocity(span * scale / 3), thenHoldForDuration: 0.05)
