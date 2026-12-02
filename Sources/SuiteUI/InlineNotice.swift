@@ -3,7 +3,7 @@
 // change; the AfterGlow home's missing or removed file). A kind's symbol in
 // its state color (docs/design.md, States), one sentence, the caller's
 // buttons, an optional close, and optional detail lines under the sentence
-// (an import's `name: reason` failures). Content layer, flat, never glass.
+// (an import's `name: reason` failures), aligned with its text, not its symbol. Content layer, flat, never glass.
 //
 // `band` draws it as a full-width row with its own inset on the panel fill,
 // for a notice that sits on a content area's top edge; false draws it bare,
@@ -68,27 +68,34 @@ public struct InlineNotice<Actions: View>: View {
     }
 
     public var body: some View {
-        VStack(alignment: .leading, spacing: SuiteSpacing.xs) {
-            HStack(spacing: SuiteSpacing.s) {
-                Label(message, systemImage: systemImage)
-                    .font(SuiteFont.caption)
-                    .foregroundStyle(kind.color)
-                    .lineLimit(2)
-                Spacer(minLength: SuiteSpacing.s)
-                actions
-                if let close {
-                    Button(close.title, systemImage: close.systemImage, action: close.perform)
-                        .labelStyle(.iconOnly)
-                        .help(close.isEnabled ? Self.closeHelp : close.help)
-                        .disabled(!close.isEnabled)
-                        .suiteControl(close)
+        // The symbol has its own column, so detail lines start under the message's text.
+        HStack(alignment: .firstTextBaseline, spacing: SuiteSpacing.s) {
+            Image(systemName: systemImage)
+                .font(SuiteFont.caption)
+                .foregroundStyle(kind.color)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: SuiteSpacing.xs) {
+                HStack(spacing: SuiteSpacing.s) {
+                    Text(message)
+                        .font(SuiteFont.caption)
+                        .foregroundStyle(kind.color)
+                        .lineLimit(2)
+                    Spacer(minLength: SuiteSpacing.s)
+                    actions
+                    if let close {
+                        Button(close.title, systemImage: close.systemImage, action: close.perform)
+                            .labelStyle(.iconOnly)
+                            .help(close.isEnabled ? Self.closeHelp : close.help)
+                            .disabled(!close.isEnabled)
+                            .suiteControl(close)
+                    }
                 }
-            }
-            ForEach(Array(detail.enumerated()), id: \.offset) { _, line in
-                Text(line)
-                    .font(SuiteFont.caption)
-                    .foregroundStyle(SuiteColor.textSecondary)
-                    .lineLimit(1)
+                ForEach(Array(detail.enumerated()), id: \.offset) { _, line in
+                    Text(line)
+                        .font(SuiteFont.caption)
+                        .foregroundStyle(SuiteColor.textSecondary)
+                        .lineLimit(1)
+                }
             }
         }
         .modifier(Band(on: band))
