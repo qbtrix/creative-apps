@@ -7,7 +7,8 @@
 // The guard takes the window's delegate only once SwiftUI has built its view, a run-loop turn after the window is
 // shown, so `FakeDocument.window()` waits for that before any test closes it; a close sent sooner closes the
 // window with no question asked. Tests close with `requestClose` and press the sheet's button with `sendAction`,
-// never `performClose` or `performClick`, whose nested event loops end the test host's run.
+// never `performClose` or `performClick`, whose nested event loops end the test host's run. Quit's walk
+// (`UnsavedGuard.quit`) runs over several such windows: each dirty one asks in turn and a Cancel stops it.
 import AppKit
 import SuiteKernel
 import SwiftUI
@@ -213,6 +214,37 @@ struct UnsavedGuardTests {
         #expect(save?.title == UnsavedPrompt.title(of: .save))
         #expect(dontSave?.title == UnsavedPrompt.title(of: .dontSave))
         #expect(cancel?.title == UnsavedPrompt.title(of: .cancel))
+    }
+
+    @Test("Quit asks each dirty guarded window in turn, and Cancel on any stops it")
+    func quitCancelStops() async throws {
+        let first = FakeDocument(), clean = FakeDocument(), second = FakeDocument()
+        first.answer = .dontSave
+        clean.answer = .cancel
+        clean.dirty = false
+        second.answer = .cancel
+        let windows = [try await first.window(), try await clean.window(), try await second.window()]
+        defer { windows.forEach { $0.close() } }
+        #expect(UnsavedGuard.hasUnsaved(windows), "Quit saw nothing unsaved")
+        #expect(!UnsavedGuard.hasUnsaved([windows[1]]), "a clean window counted as unsaved")
+        #expect(!(await UnsavedGuard.quit(windows)), "Cancel on the second window let Quit go on")
+        #expect(first.asks == 1 && second.asks == 1, "Quit didn't ask each dirty window")
+        #expect(clean.asks == 0, "Quit asked about a clean window")
+    }
+
+    @Test("Quit goes on once every dirty window answers Save or Don't Save; plain windows are skipped")
+    func quitGoesOn() async throws {
+        let first = FakeDocument(), second = FakeDocument()
+        first.answer = .dontSave
+        second.answer = .save
+        let plain = NSWindow(
+            contentRect: NSRect(x: -10_000, y: -10_000, width: 100, height: 100), styleMask: [.titled],
+            backing: .buffered, defer: false)
+        plain.isReleasedWhenClosed = false
+        let windows = [try await first.window(), plain, try await second.window()]
+        defer { windows.forEach { $0.close() } }
+        #expect(await UnsavedGuard.quit(windows), "every window answered and Quit still stopped")
+        #expect(first.asks == 1 && first.saves == 0 && second.asks == 1 && second.saves == 1)
     }
 
     @Test("A close puts the real sheet up and its Cancel takes it down")

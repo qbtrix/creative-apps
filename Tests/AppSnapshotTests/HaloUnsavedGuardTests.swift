@@ -5,7 +5,8 @@
 // through the window's perform), landing only when the project then reads clean, so a cancelled Save panel or
 // a failed write keeps the window. With a fake answerer in place of the sheet, a dirty project asks before
 // ⌘W closes it or Open replaces it and Cancel stops both; a clean one goes on unasked. The window wires the
-// guard on its root and its Open through `proceed`, with its old SwiftUI alert gone. macOS only.
+// guard on its root and its Open through `proceed`, with its old SwiftUI alert gone; Quit asks through
+// `UnsavedGuard.terminateReply` in the app delegate. macOS only.
 #if canImport(AppKit)
 import AppKit
 import Foundation
@@ -131,6 +132,14 @@ import Testing
         let files = try String(contentsOf: app.appending(path: "HaloWindow+File.swift"), encoding: .utf8)
         #expect(files.contains("UnsavedGuard.proceed("), "Open replaces a dirty project unasked")
         #expect(!files.contains("Save changes to"), "Halo's own unsaved alert is still there")
+    }
+
+    /// Quit walks the dirty windows through the guard before the app ends (the packet's Quit rule).
+    @Test func quitAsksThroughTheGuard() throws {
+        let app = try String(
+            contentsOf: try packageRoot().appending(path: "Sources/HaloApp/HaloApp.swift"), encoding: .utf8)
+        #expect(app.contains("func applicationShouldTerminate("), "Command-Q quits a dirty project unasked")
+        #expect(app.contains("UnsavedGuard.terminateReply("), "Quit doesn't ask through the suite's guard")
     }
 }
 #endif
