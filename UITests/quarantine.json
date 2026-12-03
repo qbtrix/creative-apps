@@ -30,11 +30,5 @@
     "owner": "#5924",
     "reason": "Flaky on GitHub's runner after the window-leak fix (#6511): 122 window bodies against 120 in the full heavy pass (run 47027148175, step p95 4.9 s), 120 and a pass in the scoped run (47027153319) and alone on a Mac. #5924 owns the fix (split Library's window state). Renewed 12-03 to 12-10: checked on dev ddf349cc91, owner still open.",
     "expires": "2026-12-10"
-  },
-  {
-    "test": "AppSnapshotTests.BodyCountSuites/HaloWindowLiveDragTests/aViewerDragRunsTheWindowAtMostThreeTimes",
-    "owner": "#5979",
-    "reason": "The test is stale since #6070: a viewer drag now lifts the layer and each sample runs only HaloLiftOffset's body, but the test counts HaloLiveLayers' body, so it sees no draw at 5 of 6 checks (runs 47027148175, 47027153319) while the drag lands right. The test fix is on fix/halo-drag-test-counts-the-lift and passes on GitHub (run 47035304792). Remove this entry once that merges. Renewed 12-03 to 12-10: owner still open.",
-    "expires": "2026-12-10"
   }
 ]
