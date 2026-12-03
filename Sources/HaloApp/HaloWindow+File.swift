@@ -9,7 +9,7 @@
 // `UnsavedGuard.proceed` (the window's `unsavedHooks`, buttons `halo.close.*`):
 // the kernel's question with Save (then go on, unless the save fails), Don't
 // Save (go on) and Cancel. On an untitled project Save opens the exporter and
-// the held open stops there. An open runs `beginOpen`,
+// the close or open goes on once the panel saves; a cancelled panel stops it. An open runs `beginOpen`,
 // decodes off the main actor and ends in `finishOpen`; meanwhile
 // `halo.file.progress` reads "Opening <name>…". A failed open or save shows
 // the Model's message in one system alert; the project stays as it was.
@@ -52,7 +52,7 @@ extension HaloWindow {
         switch command {
         case .save, .saveAs: save(saveAs: command == .saveAs)
         case .open, .openRecent:
-            let hooks = Self.unsavedHooks(model: { model }, perform: perform)
+            let hooks = Self.unsavedHooks(model: { model }, saving: { request == .saveAs }, perform: perform)
             guard hooks.isDirty() else { return openNow(command) }
             Task { @MainActor in
                 if await UnsavedGuard.proceed(hooks, in: NSApp.keyWindow) { openNow(command) }
