@@ -136,6 +136,9 @@ struct PhotoWindow: View {
             .environment(\.photoRenderReadout, renderer)
             .focusedSceneValue(\.photoMenu, PhotoMenu(model: model, isPresenting: isPresenting, perform: perform))
             .onChange(of: model.revision) { renderer.show(model) }
+            // File > Open In hands off the open file, so the workspace needs its path (#6453).
+            .onChange(of: documentURL, initial: true) { syncFileFlow() }
+            .onChange(of: PhotoShell.bridge.items) { syncFileFlow() }
             .onAppear { if let rendering { renderer.follow(rendering) { renderer.show(model) } } }
             .onChange(of: model.canvas) {
                 fitFollowsViewport = false

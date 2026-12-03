@@ -4,13 +4,18 @@
 // reader and writer here (W3C PNG: 8-bit RGB or RGBA, no interlace, the five filters; zlib through core's
 // Deflate and Inflate); JPEG refuses with core's reason until IC-jpeg. On macOS a PNG is read first by SuiteImaging's
 // SystemImageDecoder as stored (the same 8-bit values, scaled on the GPU), because the Swift reader takes seconds
-// on a camera-size layer (quality gate #5833); any other file (HEIC, TIFF, a PSD's composite) goes there too,
-// colour matched to sRGB. On Linux that decoder reads nothing; `readExtensions` says which this platform reads.
-// Linux-safe.
+// on a camera-size layer (quality gate #5833). A PNG with an ICC profile (a Display P3 export) and any other file
+// (HEIC, TIFF, a PSD's composite) go there colour matched to sRGB, so one picture lands the same in any container.
+// On Darwin a PNG is written from the image's own straight rows, deflated by the system's zlib (the Swift Deflate
+// took seconds per layer on a 3000 x 2000 save).
+// On Linux that decoder reads nothing; `readExtensions` says which this platform reads. Linux-safe.
 #if canImport(FoundationEssentials)
 import FoundationEssentials
 #else
 import Foundation
+#endif
+#if canImport(Darwin)
+import Foundation // NSData's system zlib, for the PNG writer
 #endif
 import CoreRaster
 import SuiteImaging
@@ -29,9 +34,10 @@ public struct CoreRasterImageCodec: PhotoImageCodec {
     public var readExtensions: Set<String> { Set(Self.rasterExtensions).union(SystemImageDecoder.extensions) }
 
     public func decode(_ data: Data, longestSide: Int?) throws -> DecodedImage {
-        let png = data.starts(with: Self.signature)
+        // A PNG with an ICC profile (a phone's Display P3 export) is colour matched like a HEIC; one without is sRGB.
+        let stored = data.starts(with: Self.signature) && !Self.hasProfile(data)
         if !data.starts(with: [0xFF, 0xD8, 0xFF]),
-           let image = SystemImageDecoder.decode(data, longestSide: longestSide, asStored: png) {
+           let image = SystemImageDecoder.decode(data, longestSide: longestSide, asStored: stored) {
             return DecodedImage(rgba8: image.rgba8, width: image.width, height: image.height)
         }
         var buffer = try Self.read(data)
@@ -45,7 +51,8 @@ public struct CoreRasterImageCodec: PhotoImageCodec {
     }
 
     public func encode(_ image: DecodedImage, as format: ImageFormat, quality: Double) throws -> Data {
-        try encode(buffer: PixelBuffer(rgba8: image.rgba8, width: image.width, height: image.height), as: format, quality: quality)
+        if format == .png, let png = Self.systemPNG(image) { return png }
+        return try encode(buffer: PixelBuffer(rgba8: image.rgba8, width: image.width, height: image.height), as: format, quality: quality)
     }
 
     /// `buffer` as `format`, straight to core's encoder: no 8-bit round trip on the way in.
@@ -58,6 +65,19 @@ public struct CoreRasterImageCodec: PhotoImageCodec {
     }
 
     static let signature: [UInt8] = [137, 80, 78, 71, 13, 10, 26, 10]
+
+    /// Whether the PNG `data` has an iCCP chunk before its image data (where the PNG spec puts it).
+    static func hasProfile(_ data: Data) -> Bool {
+        let b = [UInt8](data.prefix(1 << 20))
+        var at = 8
+        while at + 8 <= b.count {
+            let length = b[at..<(at + 4)].reduce(0) { $0 << 8 | Int($1) }, type = b[(at + 4)..<(at + 8)]
+            if type.elementsEqual("iCCP".utf8) { return true }
+            if type.elementsEqual("IDAT".utf8) || length < 0 { return false }
+            at += 12 + length
+        }
+        return false
+    }
 
     /// `data` as a premultiplied linear buffer: core's PNG, then this file's, for a PNG; core's JPEG otherwise.
     static func read(_ data: Data) throws -> PixelBuffer {
@@ -79,6 +99,55 @@ public struct CoreRasterImageCodec: PhotoImageCodec {
         chunk("IDAT", [UInt8](Deflate.zlib(Data(raw))))
         chunk("IEND", [])
         return Data(out)
+    }
+
+    /// `image`'s own straight 8-bit rows as an RGBA PNG (filter 0, one IDAT), deflated by the system's zlib
+    /// (Foundation, level 5), many times faster than the Swift Deflate on a camera-size layer; nil off Darwin or when
+    /// the system can't compress, so the caller writes it in Swift.
+    static func systemPNG(_ image: DecodedImage) -> Data? {
+        #if canImport(Darwin)
+        let stride = image.width * 4
+        guard image.width > 0, image.height > 0, image.width <= PNG.maxSide, image.height <= PNG.maxSide,
+              image.rgba8.count == stride * image.height else { return nil }
+        var raw = Data(capacity: image.height * (stride + 1))
+        for y in 0..<image.height {
+            raw.append(0)
+            raw.append(contentsOf: image.rgba8[(y * stride)..<((y + 1) * stride)])
+        }
+        guard let deflated = try? (raw as NSData).compressed(using: .zlib) as Data else { return nil }
+        // zlib's wrapper (RFC 1950): CMF/FLG for a 32 KiB window at the default level, then Adler-32.
+        var stream = Data([0x78, 0x9C])
+        stream.append(deflated)
+        stream.append(contentsOf: bigEndian(Int(adler32(raw))))
+        var out = Data(signature)
+        func chunk(_ type: String, _ body: Data) {
+            var typed = Data(type.utf8)
+            typed.append(body)
+            out.append(contentsOf: bigEndian(body.count))
+            out.append(typed)
+            out.append(contentsOf: bigEndian(Int(crc32(typed))))
+        }
+        chunk("IHDR", Data(bigEndian(image.width) + bigEndian(image.height) + [8, 6, 0, 0, 0]))
+        chunk("IDAT", stream)
+        chunk("IEND", Data())
+        return out
+        #else
+        return nil
+        #endif
+    }
+
+    /// The Adler-32 of `data` (RFC 1950), summed in blocks short enough that neither sum overflows.
+    static func adler32(_ data: Data) -> UInt32 {
+        var a: UInt32 = 1, b: UInt32 = 0
+        data.withUnsafeBytes { (bytes: UnsafeRawBufferPointer) in
+            var at = 0
+            while at < bytes.count {
+                let end = min(at + 5552, bytes.count)
+                for i in at..<end { a &+= UInt32(bytes[i]); b &+= a }
+                (a, b, at) = (a % 65521, b % 65521, end)
+            }
+        }
+        return b << 16 | a
     }
 
     /// An 8-bit RGB or RGBA, non-interlaced PNG; `CodecError` for anything else or a broken file.
@@ -138,7 +207,11 @@ public struct CoreRasterImageCodec: PhotoImageCodec {
     }
 
     /// The PNG chunk CRC (ISO 3309, as the W3C PNG spec's annex D gives it).
-    static func crc32(_ bytes: [UInt8]) -> UInt32 {
-        bytes.reduce(UInt32.max) { crcTable[Int(($0 ^ UInt32($1)) & 0xFF)] ^ ($0 >> 8) } ^ UInt32.max
+    static func crc32<Bytes: Collection<UInt8>>(_ bytes: Bytes) -> UInt32 {
+        crcTable.withUnsafeBufferPointer { table in
+            var c = UInt32.max
+            for byte in bytes { c = table[Int((c ^ UInt32(byte)) & 0xFF)] ^ (c >> 8) }
+            return c ^ UInt32.max
+        }
     }
 }

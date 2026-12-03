@@ -15,10 +15,14 @@
 // Logo.flare), so it goes to `UITests/Fixtures/suite/<name>` only.
 //
 // check (SampleMakerTests, in scripts/ci) rebuilds every sample and reports each
-// committed copy that is missing or differs byte for byte, and a sample whose
-// two builds differ. write (MAKE_SAMPLES=1) writes them all.
+// committed copy that is missing or differs, and a sample whose two builds differ
+// byte for byte. A committed copy matches when its bytes do, or when it is a PNG
+// with the same pixels (any colour under alpha 0), or an OpenRaster zip whose entries match the same way: a
+// PNG's bytes depend on the platform's deflate (the system zlib on macOS, core's
+// Swift one on Linux), its pixels don't. write (MAKE_SAMPLES=1) writes them all.
 import AfterGlowCLICore
 import Foundation
+@testable import PhotoModel
 import SuiteKernel
 
 enum SampleMaker {
@@ -86,10 +90,34 @@ enum SampleMaker {
                 let committed = try? Data(contentsOf: root.appendingPathComponent(path))
                 if committed == nil, !required { continue }
                 if committed == nil { problems.append("\(path) is missing; \(fix)") }
-                else if committed != made { problems.append("\(path) differs from what \(recipe.path) makes; \(fix)") }
+                else if let committed, !same(committed, made) { problems.append("\(path) differs from what \(recipe.path) makes; \(fix)") }
             }
             return problems
         }
+    }
+
+    /// Whether `a` and `b` are the same sample: the same bytes, the same PNG pixels, or the same zip entries.
+    static func same(_ a: Data, _ b: Data) -> Bool {
+        if a == b { return true }
+        let png: [UInt8] = [137, 80, 78, 71], zip: [UInt8] = [0x50, 0x4B, 3, 4]
+        if a.starts(with: png), b.starts(with: png) {
+            let codec = CoreRasterImageCodec()
+            guard let x = try? codec.decode(a, longestSide: nil), let y = try? codec.decode(b, longestSide: nil)
+            else { return false }
+            // A clear pixel has no colour: core's writer stores it as 0, the system path keeps the layer's own.
+            guard x.width == y.width, x.height == y.height, x.rgba8.count == y.rgba8.count else { return false }
+            // Split into typed steps: one boolean expression over slices times the Linux type-checker out.
+            let (px, py): ([UInt8], [UInt8]) = (x.rgba8, y.rgba8)
+            return stride(from: 0, to: px.count, by: 4).allSatisfy { (i: Int) -> Bool in
+                let bothClear: Bool = px[i + 3] == 0 && py[i + 3] == 0
+                if bothClear { return true }
+                return Array(px[i..<(i + 4)]) == Array(py[i..<(i + 4)])
+            }
+        }
+        guard a.starts(with: zip), b.starts(with: zip),
+              let x = try? PhotoZip.package(fromContainer: a).files, let y = try? PhotoZip.package(fromContainer: b).files,
+              x.keys.sorted() == y.keys.sorted() else { return false }
+        return x.allSatisfy { name, data in y[name].map { same(data, $0) } ?? false }
     }
 
     /// Makes every sample under `root` and writes it to Bundle/Samples/ (unless fixture-only) and
