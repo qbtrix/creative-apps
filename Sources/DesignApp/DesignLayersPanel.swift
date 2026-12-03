@@ -42,6 +42,8 @@
 // list's table took the press (#3427). A row zeroes the list's vertical cell
 // insets and fills the row height, so the drop targets tile the list with no
 // dead band where a drag shows no line and a release drops nothing (#3667).
+// That fill is a frame, never a content shape: a click in the row's blank space
+// must reach the list's table, which selects the row (#4292).
 // The line is the panel's own state, written only when it moves, and the dragged id, the rows' heights and the
 // drop handlers sit in a box nothing observes, so a drag never runs the editor's body; the drop sends one
 // `.moveLayer` (`layerDrop`), one "Move Layer" step. Each row is an equatable view of its face
@@ -407,7 +409,6 @@ struct DesignLayerRow: View, Equatable, BodyCounted {
         .foregroundStyle(face.isHiddenInTree && !isSelected ? SuiteColor.textSecondary : Color.primary)
         .simultaneousGesture(TapGesture().modifiers(.shift).onEnded { perform(.toggleSelect(id)) })
         .frame(minHeight: rowHeight)
-        .contentShape(Rectangle())
         .background { if line == .into { RoundedRectangle(cornerRadius: SuiteRadius.row).fill(SuiteColor.dragFill) } }
         .overlay(alignment: line == .above ? .top : .bottom) {
             if line == .above || line == .below {

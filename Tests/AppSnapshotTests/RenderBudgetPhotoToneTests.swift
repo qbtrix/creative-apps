@@ -7,9 +7,9 @@
 // environment (debug only), since the process-wide counter also counts the snapshot suites' editors. The window takes the copy
 // back once the steps go quiet, so the test reads the workspace after waiting, up to 2 s, for
 // Temperature to reach the top of its range (each VoiceOver step is its own gesture and undo step,
-// and reads the row's value off the live copy). The step p95 (budget 16 ms) is
-// printed, never asserted, until the supervisor lists this in Tests/perf-suites.txt. Nested in
-// BodyCountSuites, as every suite that reads a body counter is. macOS only.
+// and reads the row's value off the live copy). `temperatureDragTiming` gates the step p95
+// (budget 16 ms, target 8.3) in the perf nightly; it stays disabled until the supervisor lists it in
+// Tests/perf-suites.txt. Nested in BodyCountSuites, as every suite that reads a body counter is. macOS only.
 #if canImport(AppKit)
 import AppKit
 import PhotoModel
@@ -25,6 +25,36 @@ extension BodyCountSuites {
         static let samples = 120
 
         @Test(.timeLimit(.minutes(2))) func temperatureDragInThreeBodies() async throws {
+            let drag = try await Self.run()
+            #expect(drag.found, "the Temperature row isn't adjustable")
+            #expect(drag.step.steps >= Self.samples, "\(drag.step)")
+            // Each step reads the row's value off the live copy; rows that read the workspace would send 1 each time.
+            #expect(drag.after.adjustments.tone.value(.temperature) == ToneSlider.temperature.range.upperBound,
+                    "120 steps from \(drag.before) took Temperature to \(drag.after.adjustments.tone.value(.temperature)), not the top")
+            #expect(drag.after.undoActionName == "Undo Temperature", "the last step is \(drag.after.undoActionName)")
+            expectBodies(drag.step, atMost: 3, target: 3)
+        }
+
+        @Test(.disabled("waits on a Tests/perf-suites.txt line"), .timeLimit(.minutes(2)))
+        func temperatureDragTiming() async throws {
+            let drag = try await Self.run()
+            // Runs in the perf nightly only (Tests/perf-suites.txt): a step time can go red on a loaded runner.
+            expectP95(drag.step, atMost: 16, target: 8.3)
+            #expect(drag.found, "the Temperature row isn't adjustable")
+        }
+
+        struct Drag {
+            let step: RenderStep
+            /// Whether the window's Temperature row took VoiceOver steps.
+            let found: Bool
+            /// Temperature before the drag.
+            let before: Double
+            /// The window's workspace once Temperature reached the top of its range.
+            let after: PhotoWorkspace
+        }
+
+        /// The 120-step Temperature drag on the hosted window, and the workspace it lands.
+        static func run() async throws -> Drag {
             let model = try PhotoWorkspace.fixture(.sample)
             let before = model.adjustments.tone.value(.temperature)
             let tally = BodyTally()
@@ -38,17 +68,10 @@ extension BodyCountSuites {
             let step = try await w.measure("photo tone temperature drag, 120 steps", bodies: bodies) {
                 found = try await w.adjust("suite.tone.temperature", steps: Self.samples)
             }
-            print("RENDER-BUDGET photo tone temperature drag p95 \(String(format: "%.2f", step.p95)) ms (budget 16, print-only)")
-            #expect(found, "the Temperature row isn't adjustable")
-            #expect(step.steps >= Self.samples, "\(step)")
             let after = try #require(await RenderBudgetPhotoTransformTests.landed(edited) {
                 $0.adjustments.tone.value(.temperature) == ToneSlider.temperature.range.upperBound
             })
-            // Each step reads the row's value off the live copy; rows that read the workspace would send 1 each time.
-            #expect(after.adjustments.tone.value(.temperature) == ToneSlider.temperature.range.upperBound,
-                    "120 steps from \(before) took Temperature to \(after.adjustments.tone.value(.temperature)), not the top")
-            #expect(after.undoActionName == "Undo Temperature", "the last step is \(after.undoActionName)")
-            expectBodies(step, atMost: 3, target: 3)
+            return Drag(step: step, found: found, before: before, after: after)
         }
 
         /// This window's editor body runs (debug only). Not `PhotoEditor.bodyRuns`, which also counts the editors

@@ -9,7 +9,10 @@
 // LiveDragLine's copy) and no pixel changes, so PhotoEditor's body runs at
 // most 3 times (target 0) and the workspace's revision doesn't move.
 // `removeStrokeTiming` gates the step p95 (budget 8 ms) in the perf
-// nightly; Tests/perf-suites.txt keeps it off the merge gate. Nested in
+// nightly; Tests/perf-suites.txt keeps it off the merge gate. The window
+// closes with the pointer still down: the release's fill (retouch.remove on
+// 12 MP) is not what these tests measure, and on a slow runner it outran the
+// 120 s limit. Nested in
 // BodyCountSuites, as every suite that reads a body counter is. macOS only.
 #if canImport(AppKit)
 import AppKit
@@ -68,8 +71,8 @@ extension BodyCountSuites {
                 try await w.drag(from: start, release: false, path: path)
             }
             let during = try #require(edited.workspace)
-            w.send(.leftMouseUp, at: path(120))
-            try await w.settle()
+            // No mouse-up: the release runs retouch.remove over the whole 12 MP stroke, which is not under
+            // test here and ran past the 120 s limit on GPU-less runners (#6058). Closing the window drops it.
             return Drag(step: step, dragging: during.isDragging, revisions: during.revision - before.revision)
         }
     }
