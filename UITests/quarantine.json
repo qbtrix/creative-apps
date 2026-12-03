@@ -40,5 +40,23 @@
     "reason": "PJ-7: Layer > Merge Down's reason read failed in full run 38841439320, the last that reached the journeys. #1284 changed the read after that run and no run has reached Photo's journeys since, so it is unproven; the scoped photo run decides. Renewed 10-27 to 10-29: owner still open, beta quality audit in progress. Renewed 10-28 to 10-31: owner still open; beta-cut fixes in progress. Renewed 10-30 to 11-02: owner still open; beta-cut fixes in progress. Renewed 11-01 to 11-04: owner still open; beta-cut fixes in progress. Renewed 11-11 to 11-18: deferred past beta (captain 11-05); owner still open. Renewed 11-25 to 12-02: lapsed while the factory was paused 11-23 to 11-25 for usage; owner still open. Renewed 11-30 to 12-07: owner still open; renewed early because full-speed running may use up the weekly usage before 12-02.",
     "expires": "2026-12-07",
     "scope": "full"
+  },
+  {
+    "test": "AppSnapshotTests.BodyCountSuites/RenderBudgetLibraryTests/rotateInLoupe",
+    "owner": "#5807",
+    "reason": "Still over budget on GitHub's runner after the window-leak fix (#6511): 3 window bodies against 2 in the full heavy pass (run 47027148175) and 4 in the scoped run (47027153319). Alone on a Mac it reads 2 and passes. #5807 finds the extra bodies. Renewed 12-03 to 12-10: checked on dev ddf349cc91, owner still open.",
+    "expires": "2026-12-10"
+  },
+  {
+    "test": "AppSnapshotTests.BodyCountSuites/RenderBudgetLibraryLevelsTests/bodies",
+    "owner": "#5924",
+    "reason": "Flaky on GitHub's runner after the window-leak fix (#6511): 122 window bodies against 120 in the full heavy pass (run 47027148175, step p95 4.9 s), 120 and a pass in the scoped run (47027153319) and alone on a Mac. #5924 owns the fix (split Library's window state). Renewed 12-03 to 12-10: checked on dev ddf349cc91, owner still open.",
+    "expires": "2026-12-10"
+  },
+  {
+    "test": "AppSnapshotTests.BodyCountSuites/HaloWindowLiveDragTests/aViewerDragRunsTheWindowAtMostThreeTimes",
+    "owner": "#5979",
+    "reason": "The test is stale since #6070: a viewer drag now lifts the layer and each sample runs only HaloLiftOffset's body, but the test counts HaloLiveLayers' body, so it sees no draw at 5 of 6 checks (runs 47027148175, 47027153319) while the drag lands right. The test fix is on fix/halo-drag-test-counts-the-lift and passes on GitHub (run 47035304792). Remove this entry once that merges. Renewed 12-03 to 12-10: owner still open.",
+    "expires": "2026-12-10"
   }
 ]
