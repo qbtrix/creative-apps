@@ -9,7 +9,10 @@
 // when the journey measured it), and not every Dock resize posts a screen
 // parameters change, so the sizer fits the window again whenever they change
 // and once a second for as long as it is in the window. A fit only ever
-// shrinks or moves the window; `SuiteWindowSize.fitted` is the math.
+// shrinks or moves the window; `SuiteWindowSize.fitted` is the math. The fit
+// then goes through the window's `constrainFrameRect(_:to:)`: on the hosted
+// runner the app's cached `visibleFrame` stays a few points taller than the
+// Dock leaves (677 vs 674, #5908) while AppKit's own placement has it right.
 import AppKit
 import SwiftUI
 
@@ -115,9 +118,10 @@ final class SuiteWindowSizingView: NSView {
         if frame != target.frame { target.setFrame(frame, display: true) }
     }
 
-    /// `frame` fitted to the visible frame around `window`.
+    /// `frame` fitted to the visible frame around `window`, then to AppKit's own
+    /// `constrainFrameRect(_:to:)`, which can be tighter than a stale `visibleFrame` (#5908).
     private func fitted(_ frame: NSRect, to window: NSWindow) -> NSRect {
-        guard let visible = visible(window) else { return frame }
-        return SuiteWindowSize.fitted(frame, in: visible)
+        let fit = visible(window).map { SuiteWindowSize.fitted(frame, in: $0) } ?? frame
+        return window.constrainFrameRect(fit, to: window.screen ?? NSScreen.main)
     }
 }

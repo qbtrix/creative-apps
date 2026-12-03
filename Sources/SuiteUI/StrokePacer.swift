@@ -1,7 +1,9 @@
 // StrokePacer.swift: SuiteStrokePacer hands a canvas drag's samples to the
 // editor at most twice a display frame (EK-30; Photo's pacer is the shape). A sample at least
 // `spacing` after the last apply applies at once; quicker ones wait and apply
-// together, in order, from the main run loop. `stop()` flushes at drag end.
+// together, in order, from the main run loop. `stop()` flushes at drag end and
+// lets go of the drag's closure: it holds the caller's state (in Photo the
+// window's, this pacer included), so a kept one never frees a closed window.
 import AppKit
 
 public enum StrokePacing {
@@ -37,5 +39,5 @@ public enum StrokePacing {
         apply(batch)
     }
 
-    public func stop() { flush(); lastApply = nil }
+    public func stop() { flush(); (lastApply, apply) = (nil, { _ in }) }
 }
