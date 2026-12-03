@@ -106,8 +106,12 @@ enum SampleMaker {
             else { return false }
             // A clear pixel has no colour: core's writer stores it as 0, the system path keeps the layer's own.
             guard x.width == y.width, x.height == y.height, x.rgba8.count == y.rgba8.count else { return false }
-            return stride(from: 0, to: x.rgba8.count, by: 4).allSatisfy { i in
-                x.rgba8[i + 3] == 0 && y.rgba8[i + 3] == 0 || x.rgba8[i..<(i + 4)] == y.rgba8[i..<(i + 4)]
+            // Split into typed steps: one boolean expression over slices times the Linux type-checker out.
+            let (px, py): ([UInt8], [UInt8]) = (x.rgba8, y.rgba8)
+            return stride(from: 0, to: px.count, by: 4).allSatisfy { (i: Int) -> Bool in
+                let bothClear: Bool = px[i + 3] == 0 && py[i + 3] == 0
+                if bothClear { return true }
+                return Array(px[i..<(i + 4)]) == Array(py[i..<(i + 4)])
             }
         }
         guard a.starts(with: zip), b.starts(with: zip),
