@@ -6,7 +6,9 @@
 // setNodeLocked, one undo step. A drag between rows maps through layerDrop to
 // the (parent, index) LayerOrdering.move takes: rows list front to back while
 // children are stored back to front, and the index counts the parent's children
-// after the dragged layer is removed. Linux-safe: no UI imports.
+// after the dragged layer is removed. `DesignLayerFace` is what a row shows of
+// its node, so the panel can skip a row its node changed nowhere it looks.
+// Linux-safe: no UI imports.
 
 /// The two flags a Layers row toggles; the raw value is the toggle's id.
 public enum DesignLayerFlag: String, CaseIterable, Sendable {
@@ -140,5 +142,25 @@ extension DesignWorkspace {
         case .hidden: try setNodeHidden(id, !node.isHidden)
         case .locked: try setNodeLocked(id, !node.isLocked)
         }
+    }
+}
+
+/// What one Layers row shows of its node: its id, name, kind symbol, whether it reads dimmed (hidden by itself
+/// or by a group around it) and its toggles. Two equal faces draw the same row, so the panel skips a row whose
+/// node changed only where the row doesn't look (its frame, paint or children), as a nudge does (#4292).
+public struct DesignLayerFace: Equatable, Sendable {
+    public let id: String
+    public let name: String
+    public let systemImage: String
+    /// Hidden by itself or by a group around it.
+    public let isHiddenInTree: Bool
+    public let toggles: [DesignLayerToggle]
+
+    public init(_ node: DesignNode, hiddenAbove: Bool, lockedAbove: Bool) {
+        id = node.id
+        name = node.name
+        systemImage = node.kind.systemImage
+        isHiddenInTree = hiddenAbove || node.isHidden
+        toggles = DesignWorkspace.layerToggles(node, hiddenAbove: hiddenAbove, lockedAbove: lockedAbove)
     }
 }
