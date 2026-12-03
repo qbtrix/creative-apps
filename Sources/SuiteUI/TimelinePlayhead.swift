@@ -237,7 +237,7 @@ enum TimelinePlayheadGrab {
     }
 
     /// `send`, and on a send a `ruler-scrub` sample to `probe`, shown by the next main-actor turn (as
-    /// CanvasViewport's drag samples are), and its own work as `ruler-scrub.work` (UpdateWork). The ruler and the playhead both scrub through it.
+    /// CanvasViewport's drag samples are), and its own `ruler-scrub.work` and `.frame` (UpdateWork). The ruler and the playhead both scrub through it.
     func scrub(_ frame: Int, from playhead: Int, to onScrub: @MainActor (Int) -> Void, probe: CanvasProbe?) {
         let eventTime = ProcessInfo.processInfo.systemUptime
         guard send(frame, from: playhead, to: onScrub), let probe else { return }

@@ -5,7 +5,8 @@
 // would feel it:
 //   - step: the `suite.perf` samples the gesture added under its series
 //     (event time to the main-actor turn or refresh that showed it, recorded
-//     by the app under -SuitePerfProbe), p95 in ms against `stepBudget`. A
+//     by the app under -SuitePerfProbe), p95 in ms against `stepBudget`; a
+//     `<x>.work` series given a frame budget also gates `<x>.frame`. A
 //     series that recorded no step fails (the gesture timed nothing); a
 //     gesture with no series (scroll, zoom keys) reports each XCUITest call's
 //     round trip, which carries XCUITest's own overhead, so it isn't gated.
@@ -83,11 +84,14 @@ extension Journey {
     /// line for `label` and fails each check that misses its limit. `series`
     /// is the `suite.perf` series the gesture's steps record under; nil when
     /// `gesture` returns its own step times (round trips, report-only). `budget`
-    /// gates the steps' p95 in ms.
+    /// gates the steps' p95 in ms. `frameBudget`, for a `<x>.work` series, also gates `<x>.frame` (UpdateWork:
+    /// the handler plus the layout and commit pass that shows it) at that p95, against an 8 ms target.
     @discardableResult
     func health(_ label: String, pid: pid_t, series: String?, budget: Double = Health.stepBudget,
-                gesture: () -> [Double]) -> String {
+                frameBudget: Double? = nil, gesture: () -> [Double]) -> String {
+        let frame = frameBudget.flatMap { _ in series.map { ($0.hasSuffix(".work") ? String($0.dropLast(5)) : $0) + ".frame" } }
         let before = series.map { probeSamples($0).count } ?? 0
+        let frameBefore = frame.map { probeSamples($0).count } ?? 0
         let inbox = FileManager.default.temporaryDirectory.appending(path: "realperf")
         try? FileManager.default.createDirectory(at: inbox, withIntermediateDirectories: true)
         let id = "\(name)-\(slug(label))-\(UUID().uuidString.prefix(8))"
@@ -142,6 +146,16 @@ extension Journey {
             // A gesture that records no step timed nothing; a missed press must not pass as fast (#6373).
             XCTAssertFalse(steps.isEmpty, "\(label): the gesture recorded no \(series) step, so it timed nothing")
             if let p95 { XCTAssertLessThanOrEqual(p95, budget, "\(label): step p95 \(Int(p95)) ms over \(Int(budget)) ms") }
+            if let frame, let frameBudget {
+                let frames = probeSamples(frame).dropFirst(frameBefore).map { ($0.shownAt - $0.eventTime) * 1000 }
+                let framesP95 = Self.p95(frames)
+                parts.insert(String(format: "frames %d p95 %@ ms (budget %.0f ms, target 8 ms, %@)", frames.count,
+                                    framesP95.map { String(format: "%.0f", $0) } ?? "n/a", frameBudget, frame), at: 1)
+                XCTAssertFalse(frames.isEmpty, "\(label): the gesture recorded no \(frame) step")
+                if let framesP95 {
+                    XCTAssertLessThanOrEqual(framesP95, frameBudget, "\(label): frame p95 \(Int(framesP95)) ms over \(Int(frameBudget)) ms")
+                }
+            }
         } else {
             let p95 = Self.p95(roundTrips.map { $0 * 1000 })
             parts.insert(String(format: "steps %d round-trip p95 %@ ms (report-only)", roundTrips.count,

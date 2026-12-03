@@ -54,7 +54,7 @@ final class PhotoRealPerfJourneyTests: XCTestCase {
             let slider = photo.app.sliders[title]
             guard slider.waitForExistence(timeout: 10) else { XCTFail("no \(title) slider"); continue }
             photo.reveal(slider)
-            photo.health("\(backend) \(label)", pid: pid, series: "bar-slider") { photo.scrub(slider); return [] }
+            photo.health("\(backend) \(label)", pid: pid, series: "bar-slider.work") { photo.scrub(slider); return [] }
             photo.press(character: "z", .command)
         }
 

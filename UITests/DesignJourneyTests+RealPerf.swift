@@ -5,12 +5,13 @@
 // (page points through `suite.canvas.artboard`, as DesignPerfCanvasJourneyTests
 // maps them), the same drag with Option held (a copy follows the pointer,
 // the copy-group lift, held to the 16 ms hard line), the Opacity bar of
-// Frame 36's Text, a scroll-wheel pan at zoom, and ⌘= / ⌘− zoom steps. Design has no View > Rendering switch, so it
+// Frame 36's Text (its `bar-slider.work` at 8 ms and `.frame` at 16 ms), a scroll-wheel pan at zoom, and ⌘= / ⌘− zoom steps. Design has no View > Rendering switch, so it
 // runs once. Every gesture goes through Journey.health (Journey+Health.swift):
 // step p95, main-thread surface allocation, the accessibility answer and idle
 // CPU. `testAnimated` opens `animated` (animated(500): 500 keyed rectangles, the live-doc hero's budget
 // fixture, #6373) and drives, held to 8 ms of the app's own work per update (UpdateWork, not the XCUITest round
-// trip): a sweep of the Frame Ruler (series `ruler-scrub.work`), then, at frame 60, the Move tool carrying the
+// trip; each also gates its `.frame`, the update plus the layout pass that shows it, at 16 ms, #6462): a sweep of
+// the Frame Ruler (series `ruler-scrub.work`), then, at frame 60, the Move tool carrying the
 // keyed Rectangle 1 where it shows there (`canvas-drag.work`), which keys it. It
 // reads the frame off the playhead pill (`suite.timeline.playhead`), whose label is the frame number.
 // Run by `scripts/ui-test perf` only, as Photo's real-perf journeys are.
@@ -53,7 +54,7 @@ final class DesignRealPerfJourneyTests: XCTestCase {
         design.clickDesignLayer("design.layer.node-1800")
         let opacity = design.element("suite.inspector").descendants(matching: .any)["design.inspector.opacity"].firstMatch
         if opacity.waitForExistence(timeout: 10) {
-            design.health("opacity", pid: pid, series: "bar-slider") { design.scrub(opacity); return [] }
+            design.health("opacity", pid: pid, series: "bar-slider.work", budget: 8, frameBudget: Health.realTimeBudget) { design.scrub(opacity); return [] }
         } else {
             XCTFail("no design.inspector.opacity with Frame 36's Text selected")
         }
@@ -87,7 +88,7 @@ final class DesignRealPerfJourneyTests: XCTestCase {
         let pill = design.element("suite.timeline.playhead")
         let frameShown = { Int(pill.label) ?? -1 }
 
-        design.health("ruler-scrub", pid: pid, series: "ruler-scrub.work", budget: 8) {
+        design.health("ruler-scrub", pid: pid, series: "ruler-scrub.work", budget: 8, frameBudget: Health.realTimeBudget) {
             tick(0).press(forDuration: 0.05, thenDragTo: tick(lastFrame),
                           withVelocity: XCUIGestureVelocity(ruler.frame.width * scale / 3), thenHoldForDuration: 0.05)
             return []
@@ -99,7 +100,7 @@ final class DesignRealPerfJourneyTests: XCTestCase {
         let page = (width: 1440.0, height: 1024.0)
         let at = { (x: Double, y: Double) in artboard.coordinate(withNormalizedOffset: CGVector(dx: x / page.width, dy: y / page.height)) }
         // Rectangle 1 (node-2) at frame 60 sits at 47, 40, 24 x 16 (DesignNodeTimeTests).
-        design.health("keyed-move", pid: pid, series: "canvas-drag.work", budget: 8) {
+        design.health("keyed-move", pid: pid, series: "canvas-drag.work", budget: 8, frameBudget: Health.realTimeBudget) {
             let span = artboard.frame.width * 600 / page.width
             at(59, 48).click(forDuration: 0.05, thenDragTo: at(659, 348),
                              withVelocity: XCUIGestureVelocity(span * scale / 3), thenHoldForDuration: 0.05)

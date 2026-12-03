@@ -465,7 +465,7 @@ public struct CanvasViewport<Content: View, Overlay: View>: View {
     }
 
     /// A drag sample, shown by the next main-actor turn after the move (the
-    /// host's update has run by then), and its own work as `canvas-drag.work` (UpdateWork).
+    /// host's update has run by then), and its own `canvas-drag.work` and `.frame` (UpdateWork).
     private func report(_ eventTime: Double) {
         guard let probe else { return }
         UpdateWork.record(CanvasProbe.dragSeries, start: eventTime, into: probe.record)

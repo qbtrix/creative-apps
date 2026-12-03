@@ -215,6 +215,7 @@ private struct SuiteProbesModifier: ViewModifier {
     private(set) var canvasProbe = CanvasProbe { _ in }
 
     init() {
+        UpdateWork.install()
         gridProbe = GridProbe { [weak self] series, time in self?.probe.drew(series, at: time) }
         scrubProbe = ScrubProbe { [weak self] sample in self?.probe.record(sample) }
         chipProbe = ChipProbe(
