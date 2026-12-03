@@ -20,7 +20,8 @@
 // (SuiteFileCommands, in HaloFileMenu) in place of Halo's own Open Recent,
 // and the viewer takes drops (`.suiteFileDrop`, HaloViewer); all three read
 // HaloShell's one documents bridge, which starts watching the suite's
-// recents at launch (HaloAppDelegate).
+// recents at launch (HaloAppDelegate). Quit asks each window with unsaved
+// work first (`UnsavedGuard.shouldTerminate`).
 // Views only read HaloProject and call its methods; all state lives in
 // HaloModel (scripts/ci checks this).
 import HaloModel
@@ -88,5 +89,10 @@ struct HaloApp: App {
 @MainActor final class HaloAppDelegate: SuiteAppDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         Task { await HaloShell.bridge.watch() }
+    }
+
+    /// Quit asks each window with unsaved work first, through the suite's unsaved guard.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        UnsavedGuard.shouldTerminate(sender)
     }
 }

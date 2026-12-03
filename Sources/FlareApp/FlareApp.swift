@@ -8,7 +8,8 @@
 // FlareCommands), and the stage takes drops (`.suiteFileDrop`, FlareStage;
 // the empty state opens a dropped .flare itself, FlareCanvas); all three read
 // FlareShell's one documents bridge, which starts watching the suite's recents at launch
-// (FlareAppDelegate). Every hand-off reaches FlareShell.host, a
+// (FlareAppDelegate), whose Quit asks each window with unsaved work first
+// (`UnsavedGuard.shouldTerminate`). Every hand-off reaches FlareShell.host, a
 // FlareDocumentHost that hands each dropped or reopened animation to
 // FlareShell.openQueue (SuiteUI's SuiteOpenQueue): an empty window opens it in
 // place, else it opens in a new window.
@@ -70,5 +71,10 @@ struct FlareApp: App {
 @MainActor final class FlareAppDelegate: SuiteAppDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         Task { await FlareShell.bridge.watch() }
+    }
+
+    /// Quit asks each window with unsaved work first, through the suite's unsaved guard.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        UnsavedGuard.shouldTerminate(sender)
     }
 }
