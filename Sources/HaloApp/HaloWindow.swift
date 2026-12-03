@@ -126,17 +126,18 @@ struct HaloWindow: View, BodyCounted {
         .suiteLiveWindow(HaloLive.front, read: { HaloHeadless(workspace: model) }, write: { model.landLive($0.workspace) })
         .focusedSceneValue(\.haloPerform, perform)
         .focusedSceneValue(\.haloProject, model)
-        .unsavedChangesGuard(Self.unsavedHooks(model: { model }, perform: perform))
+        .unsavedChangesGuard(Self.unsavedHooks(model: { model }, saving: { request == .saveAs }, perform: perform))
         .haloControlsProbe(HaloLaunch.current.controlsProbe)
     }
 
     /// The unsaved guard's hooks for a window (`halo.close.*`): the name is the project's ("Untitled" before
     /// its first save, nil with no composition and no file), the dirty state the project's DocumentSession, and
-    /// Save runs File > Save, landing only when the project then reads clean (an untitled project's Save opens
-    /// the Save panel, so it lands nothing and the close or open waits).
+    /// Save runs File > Save, waits while `saving` says its Save panel is up (an untitled project), and lands
+    /// only when the project then reads clean, so a cancelled panel keeps the window.
     // view-static: main-actor
     static func unsavedHooks(
-        model: @escaping @MainActor () -> HaloProject, perform: @escaping @MainActor (HaloCommand) -> Void
+        model: @escaping @MainActor () -> HaloProject, saving: @escaping @MainActor () -> Bool,
+        perform: @escaping @MainActor (HaloCommand) -> Void
     ) -> UnsavedHooks {
         UnsavedHooks(
             idPrefix: "halo",
@@ -148,6 +149,9 @@ struct HaloWindow: View, BodyCounted {
             isDirty: { model().file.unsaved },
             save: {
                 perform(.save)
+                while saving() {
+                    do { try await Task.sleep(for: .milliseconds(50)) } catch { return false }
+                }
                 return !model().file.unsaved
             })
     }

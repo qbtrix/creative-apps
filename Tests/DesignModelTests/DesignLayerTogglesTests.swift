@@ -101,3 +101,23 @@ func aToggleReservesEverySymbolItCanShow(flag: DesignLayerFlag) throws {
         walk(try #require(workspace.selectedPage?.nodes), hidden: false, locked: false)
     }
 }
+
+/// A Layers row's face (#4292): a nudge or a new selection leaves it equal, so the panel skips the row;
+/// a rename, a hide or a hidden group around it changes it.
+@Test func aRowFaceChangesOnlyWhereTheRowLooks() throws {
+    var workspace = try sample()
+    let face = { (w: DesignWorkspace) in
+        DesignLayerFace(try #require(w.treeNode("node-3")), hiddenAbove: w.treeNode("node-2")?.isHidden == true, lockedAbove: false)
+    }
+    let before = try face(workspace)
+    workspace.selectItem("node-3")
+    workspace.nudge(.right, shift: true)
+    #expect(workspace.treeNode("node-3")?.frame != rc(120, 130, 50, 40), "the nudge moved nothing")
+    #expect(try face(workspace) == before, "a nudge changed the row's face")
+    try workspace.renameNode("node-3", to: "Badge")
+    let renamed = try face(workspace)
+    #expect(renamed != before && renamed.name == "Badge")
+    try workspace.setNodeHidden("node-2", true)
+    let dimmed = try face(workspace)
+    #expect(dimmed != renamed && dimmed.isHiddenInTree, "a hidden group left its child's row undimmed")
+}

@@ -21,7 +21,7 @@ extension HaloProject {
         HaloCommand.allCases.map(spec(for:)).filter { $0.id != "file.open-recent" } + ShapeCommands.specs(HaloProject.self)
         + GradientCommands.specs(HaloProject.self) + StrokeCommands.specs(HaloProject.self)
         + HistoryCommands.specs(HaloProject.self) + TransformCommands.specs(HaloProject.self) + frameRateSpecs
-        + PlaceCommands.specs(HaloProject.self) + StyleCommands.specs(HaloProject.self) + textStyleSpecs
+        + placeSpecs + StyleCommands.specs(HaloProject.self) + textStyleSpecs
         + FileFlowCommands.specs(HaloProject.self) + filterSpecs + CopyAsCommands.frameSpecs(HaloProject.self)
         + pasteSpecs + windowSpecs
 

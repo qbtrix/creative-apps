@@ -2,8 +2,8 @@
 // hands SuiteUI's `.unsavedChangesGuard` and `UnsavedGuard.proceed` (HaloWindow.unsavedHooks). Their buttons
 // are `halo.close.*`; the name is the project's ("Untitled" before its first save, nil with no composition
 // and no file); the dirty state is the project's DocumentSession; and Save runs File > Save (`HaloCommand.save`
-// through the window's perform), landing only when the project then reads clean, so a cancelled Save panel or
-// a failed write keeps the window. With a fake answerer in place of the sheet, a dirty project asks before
+// through the window's perform), waiting while the Save panel an untitled project opens is up, and landing only
+// when the project then reads clean, so a cancelled Save panel or a failed write keeps the window. With a fake answerer in place of the sheet, a dirty project asks before
 // ⌘W closes it or Open replaces it and Cancel stops both; a clean one goes on unasked. The window wires the
 // guard on its root and its Open through `proceed`, with its old SwiftUI alert gone. macOS only.
 #if canImport(AppKit)
@@ -23,12 +23,16 @@ import Testing
     /// What File > Save does here: writes (marks the project saved at `saveTo`) or, with nil, lands nothing
     /// (the Save panel an untitled project opens, then cancelled).
     var saveTo: String? = "/tmp/HaloUnsavedGuardTests/Spot.halo"
+    /// The Save panel is up (File > Save on an untitled project); `panelSavesTo` is where it then saves, nil
+    /// for a cancelled panel.
+    var panelUp = false
+    var panelSavesTo: String?
     /// The fake sheet's answer and what it was asked, as "<prefix>:<name>".
     var answer = UnsavedPrompt.Answer.cancel
     var asked: [String] = []
 
     var hooks: UnsavedHooks {
-        var hooks = HaloWindow.unsavedHooks(model: { self.model }) { command in
+        var hooks = HaloWindow.unsavedHooks(model: { self.model }, saving: { self.panelUp }) { command in
             guard command == .save else { return }
             self.saves += 1
             if let path = self.saveTo { self.model.didSave(name: HaloProject.fileName(fromPath: path), path: path) }
@@ -91,6 +95,25 @@ import Testing
         #expect(box.saves == 1)
         #expect(!landed, "a Save that wrote nothing let the window close")
         #expect(box.model.session.isDirty)
+    }
+
+    /// Save on an untitled project waits for its Save panel: a panel that saves lets the close go on, a
+    /// cancelled one keeps the window, so the user never has to close a second time after saving.
+    @Test func saveWaitsForTheSavePanel() async throws {
+        for savesTo in ["/tmp/HaloUnsavedGuardTests/Spot.halo", nil] {
+            let box = try HaloBox.twoComps(edited: true)
+            box.saveTo = nil
+            box.panelUp = true
+            box.panelSavesTo = savesTo
+            Task { @MainActor in
+                try await Task.sleep(for: .milliseconds(200))
+                if let path = box.panelSavesTo { box.model.didSave(name: HaloProject.fileName(fromPath: path), path: path) }
+                box.panelUp = false
+            }
+            let landed = await box.hooks.save()
+            #expect(!box.panelUp, "Save answered while its panel was still up")
+            #expect(landed == (savesTo != nil), "panel saving to \(savesTo ?? "nothing") landed \(landed)")
+        }
     }
 
     /// ⌘W on a dirty project asks once, in Halo's words; Cancel keeps the window, Don't Save closes it.

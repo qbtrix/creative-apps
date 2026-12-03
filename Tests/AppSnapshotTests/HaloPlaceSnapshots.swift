@@ -6,7 +6,8 @@
 // halo-place-inspector: the layer inspector on `three-layers` with Background holding logo.svg: IMAGE reads
 // "logo.svg · SVG · 480 × 160" with live Replace… and Reset Size over the Place row's "Into the selected solid"
 // checkbox, no note (the place commands run since PH-6), and FILL is off with the note that the picture covers the
-// solid's colour. Also the pure mappings: the ⌥-drag's focus pan and the drop point.
+// solid's colour. halo-place-inspector-svg-note: IMAGE for sun.svg, whose stroked line and text aren't drawn,
+// with the "Strokes aren't drawn yet" note. A stale rendered frame clears so the live pan shows. Also the pure mappings: the ⌥-drag's focus pan and the drop point.
 // Light and Dark. macOS only.
 import AppKit
 import CoreGraphics
@@ -41,6 +42,24 @@ import UniformTypeIdentifiers
         #expect(Self.yellowPixels(top) > 100, "a focus at the top doesn't show the band")
     }
 
+    /// A rendered frame that went stale clears its image, so the live drawing under it shows each edit: a ⌥-drag
+    /// pan after Render Frame changed nothing on screen while the old render covered it (#6055).
+    @Test func aStaleRenderedFrameShowsTheLiveDrawingUnderIt() throws {
+        let document = try #require(HaloFixtures.project("three-layers"))
+        let frame = try #require(document.compositions.first?.renderFrame(at: 0), "three-layers renders an opaque frame")
+        let yellow = Color(red: 1, green: 1, blue: 0)
+        func shown(_ image: HaloRenderedImage?) throws -> NSBitmapImageRep {
+            try #require(render(ZStack { yellow; image }.frame(width: 640, height: 360), scheme: .light))
+        }
+        func image(stale: Bool) -> HaloRenderedImage {
+            HaloRenderedImage(frame: frame, artboard: CGSize(width: 1920, height: 1080), summary: "", note: nil, stale: stale)
+        }
+        let bare = Self.yellowPixels(try shown(nil))
+        let (fresh, stale) = (Self.yellowPixels(try shown(image(stale: false))), Self.yellowPixels(try shown(image(stale: true))))
+        #expect(stale == bare, "a stale render still covers the live drawing: \(stale) of \(bare) yellow samples show")
+        #expect(fresh < bare * 9 / 10, "a fresh render doesn't cover the drawing under it: \(fresh) of \(bare) yellow")
+    }
+
     @Test func inspector() throws {
         var document = try #require(HaloFixtures.project("three-layers"))
         let l = try #require(document.compositions.first?.layers.firstIndex { $0.name == "Background" })
@@ -59,6 +78,24 @@ import UniformTypeIdentifiers
                 .frame(width: SuiteSize.inspectorWidth.ideal, height: 1100, alignment: .topLeading)
                 .background(SuiteColor.panel),
             name: "halo-place-inspector")
+    }
+
+    /// An SVG with a stroked line and text: IMAGE says what it leaves out.
+    @Test func inspectorSVGNote() throws {
+        var document = try #require(HaloFixtures.project("three-layers"))
+        let l = try #require(document.compositions.first?.layers.firstIndex { $0.name == "Background" })
+        let svg = Data(##"<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100"><rect width="200" height="100" fill="#f00"/><path d="M0 0 L200 100" stroke="#000" stroke-width="6"/><text x="10" y="60">Sun</text></svg>"##.utf8)
+        document.compositions[0].layers[l].placedAsset = PlacedAsset(
+            id: PlaceRules.assetID(of: svg), name: "sun.svg", format: .svg, natural: Size(width: 200, height: 100), data: svg)
+        var project = HaloProject(services: .fake, document: document)
+        project.selectLayer(document.compositions[0].layers[l].id)
+        #expect(HaloPlaceInspector(model: project).note == HaloProject.strokesNotDrawn, "IMAGE has no strokes note")
+        try Self.both(
+            HaloPlaceInspector(model: project)
+                .environment(\.haloPlace, { _, _ in })
+                .frame(width: SuiteSize.inspectorWidth.ideal, height: 260, alignment: .topLeading)
+                .background(SuiteColor.panel),
+            name: "halo-place-inspector-svg-note")
     }
 
     /// Panning right by the whole excess takes the focus from the middle to the left edge; an axis with no
