@@ -4,7 +4,8 @@
 // so a close (File > Close, Command-W, the close button) of a dirty window waits for a sheet: Save (Return),
 // Don't Save (Command-D) or Cancel (Escape). The window closes only after Don't Save or a save that landed; a
 // clean window closes at once, and a second close while the sheet is up adds no sheet. `proceed` asks the same
-// sheet before Open, New or Quit replaces the document. An NSAlert, since SwiftUI drops alert buttons' ids and
+// sheet before Open, New or Quit replaces the document; `shouldTerminate` is an app delegate's Quit: every
+// guarded window that is dirty asks in turn (`quit`), and the app quits only if none cancels. An NSAlert, since SwiftUI drops alert buttons' ids and
 // the journeys find them by `<prefix>.close.<answer>`. Design's and Photo's proven guard, now in one place.
 // `UnsavedHooks.ask` is the one seam between the decision and the sheet: the app never sets it (the real sheet);
 // a test sets a fake answerer, so the close and proceed rules run without a window server.
@@ -58,6 +59,26 @@ public enum UnsavedGuard {
         case .dontSave: return true
         case .cancel: return false
         }
+    }
+
+    /// Every window's guard, for Quit (weak: a closed window's guard drops out).
+    @MainActor static let guards = NSHashTable<UnsavedGuardDelegate>.weakObjects()
+
+    /// An app delegate's `applicationShouldTerminate`: quits now when no guarded window is dirty, else asks
+    /// each dirty one in turn (`quit`) and replies once answered.
+    @MainActor public static func shouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        let windows = guards.allObjects.compactMap { guarded in guarded.window.map { (guarded.hooks, Optional($0)) } }
+        guard windows.contains(where: { $0.0.isDirty() }) else { return .terminateNow }
+        Task { @MainActor in sender.reply(toApplicationShouldTerminate: await quit(windows)) }
+        return .terminateLater
+    }
+
+    /// Quit's walk: asks each dirty window in order; false at the first Cancel or a save that didn't land.
+    @MainActor static func quit(_ windows: [(UnsavedHooks, NSWindow?)]) async -> Bool {
+        for (hooks, window) in windows where hooks.isDirty() {
+            guard await proceed(hooks, in: window) else { return false }
+        }
+        return true
     }
 
     /// True while `window` shows the unsaved sheet.
@@ -152,6 +173,8 @@ final class UnsavedGuardView: NSView {
 
     private func attach() {
         guard let window, window.delegate !== proxy else { return }
+        proxy.window = window
+        UnsavedGuard.guards.add(proxy)
         proxy.original = window.delegate
         window.delegate = proxy
     }
@@ -163,6 +186,8 @@ final class UnsavedGuardView: NSView {
     /// The original delegate; AppKit asks `responds(to:)` on the main thread.
     nonisolated(unsafe) weak var original: (any NSWindowDelegate)?
     var hooks: UnsavedHooks
+    /// The window it guards, for Quit.
+    weak var window: NSWindow?
     /// A close is waiting on the sheet.
     private var pending = false
 
