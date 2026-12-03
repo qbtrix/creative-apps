@@ -4,7 +4,8 @@
 // so a close (File > Close, Command-W, the close button) of a dirty window waits for a sheet: Save (Return),
 // Don't Save (Command-D) or Cancel (Escape). The window closes only after Don't Save or a save that landed; a
 // clean window closes at once, and a second close while the sheet is up adds no sheet. `proceed` asks the same
-// sheet before Open, New or Quit replaces the document. An NSAlert, since SwiftUI drops alert buttons' ids and
+// sheet before Open, New or Quit replaces the document; `quit` (an app delegate's `terminateReply`) walks every
+// guarded window in turn, so an app's Quit needs no list of its own windows. An NSAlert, since SwiftUI drops alert buttons' ids and
 // the journeys find them by `<prefix>.close.<answer>`. Design's and Photo's proven guard, now in one place.
 // `UnsavedHooks.ask` is the one seam between the decision and the sheet: the app never sets it (the real sheet);
 // a test sets a fake answerer, so the close and proceed rules run without a window server.
@@ -58,6 +59,33 @@ public enum UnsavedGuard {
         case .dontSave: return true
         case .cancel: return false
         }
+    }
+
+    /// Whether any guarded window in `windows` has unsaved work to ask about before Quit.
+    @MainActor public static func hasUnsaved(_ windows: [NSWindow]) -> Bool {
+        windows.contains { window in
+            guard let hooks = (window.delegate as? UnsavedGuardDelegate)?.hooks else { return false }
+            return hooks.isDirty() && hooks.documentName() != nil
+        }
+    }
+
+    /// Quit: asks each guarded window in `windows` in turn, through `proceed`; true to quit. A Cancel (or a Save
+    /// that didn't land) on any window stops it; windows without the guard are skipped.
+    @MainActor public static func quit(_ windows: [NSWindow]) async -> Bool {
+        for window in windows {
+            guard let hooks = (window.delegate as? UnsavedGuardDelegate)?.hooks else { continue }
+            guard await proceed(hooks, in: window) else { return false }
+        }
+        return true
+    }
+
+    /// An app delegate's `applicationShouldTerminate`: quits at once with nothing unsaved, else walks the app's
+    /// windows, front to back, through `quit` and replies.
+    @MainActor public static func terminateReply(_ app: NSApplication) -> NSApplication.TerminateReply {
+        let windows = app.orderedWindows
+        guard hasUnsaved(windows) else { return .terminateNow }
+        Task { app.reply(toApplicationShouldTerminate: await quit(windows)) }
+        return .terminateLater
     }
 
     /// True while `window` shows the unsaved sheet.

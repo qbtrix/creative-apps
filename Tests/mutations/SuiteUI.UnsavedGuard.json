@@ -1,4 +1,6 @@
 [
 {"label":"Q10: Save ignores the result: a failed save closes the window","file":"Sources/SuiteUI/UnsavedGuard.swift","find":"        case .save: return await hooks.save()\n","replace":"        case .save: _ = await hooks.save(); return true\n","tests":"UnsavedGuardTests"},
-{"label":"Cancel goes on: the dirty window closes anyway","file":"Sources/SuiteUI/UnsavedGuard.swift","find":"        case .cancel: return false\n","replace":"        case .cancel: return true\n","tests":"UnsavedGuardTests"}
+{"label":"Cancel goes on: the dirty window closes anyway","file":"Sources/SuiteUI/UnsavedGuard.swift","find":"        case .cancel: return false\n","replace":"        case .cancel: return true\n","tests":"UnsavedGuardTests"},
+{"label":"Quit ignores Cancel: the walk goes on past a window that said Cancel","file":"Sources/SuiteUI/UnsavedGuard.swift","find":"            guard await proceed(hooks, in: window) else { return false }\n","replace":"            _ = await proceed(hooks, in: window)\n","tests":"UnsavedGuardTests"},
+{"label":"Quit asks only the first dirty window","file":"Sources/SuiteUI/UnsavedGuard.swift","find":"            guard await proceed(hooks, in: window) else { return false }\n","replace":"            return await proceed(hooks, in: window)\n","tests":"UnsavedGuardTests"}
 ]
