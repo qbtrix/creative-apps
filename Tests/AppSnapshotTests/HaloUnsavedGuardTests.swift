@@ -132,5 +132,12 @@ import Testing
         #expect(files.contains("UnsavedGuard.proceed("), "Open replaces a dirty project unasked")
         #expect(!files.contains("Save changes to"), "Halo's own unsaved alert is still there")
     }
+
+    /// Quit asks every dirty window through the suite guard, so Command-Q drops no unsaved work.
+    @Test func quitAsksThroughTheGuard() throws {
+        let source = try String(
+            contentsOf: try packageRoot().appending(path: "Sources/HaloApp/HaloApp.swift"), encoding: .utf8)
+        #expect(source.contains("UnsavedGuard.shouldTerminate("), "Quit drops a dirty document unasked")
+    }
 }
 #endif
