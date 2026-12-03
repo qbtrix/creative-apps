@@ -3,7 +3,6 @@
 # Written by scripts/check-app-local-surfaces --update-baseline, never by hand. It only
 # shrinks: move the surface into SuiteUI and drop its line in the same PR.
 # Line: `path: token`.
-Sources/DesignApp/DesignClosePrompt.swift: NSViewRepresentable
 Sources/DesignApp/DesignSampleLoupe.swift: .pickerStyle(.segmented)
 Sources/FlareApp/FlareFilePanels.swift: NSViewRepresentable
 Sources/HaloApp/HaloWindowSizer.swift: NSViewRepresentable
