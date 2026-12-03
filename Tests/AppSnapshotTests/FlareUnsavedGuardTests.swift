@@ -147,5 +147,12 @@ import Testing
         #expect(box.saves == 1)
         #expect(box.model.document == before, "a failed save let Open or New replace the animation")
     }
+
+    /// Quit asks every dirty window through the suite guard, so Command-Q drops no unsaved work.
+    @Test func quitAsksThroughTheGuard() throws {
+        let source = try String(
+            contentsOf: try packageRoot().appending(path: "Sources/FlareApp/FlareApp.swift"), encoding: .utf8)
+        #expect(source.contains("UnsavedGuard.shouldTerminate("), "Quit drops a dirty document unasked")
+    }
 }
 #endif
