@@ -151,6 +151,9 @@ private final class KeyCapableWindow: NSWindow {
         let kind = keyCapable ? KeyCapableWindow.self : NSWindow.self
         window = kind.init(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
+        // No close animation: with the display asleep (an unattended run) it never ends, and it holds the window,
+        // its hosting view and the document in its state for the life of the process.
+        window.animationBehavior = .none
         window.contentView = host
         window.setFrameOrigin(NSPoint(x: -20_000, y: -20_000))
         window.orderFrontRegardless()
