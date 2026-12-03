@@ -13,6 +13,7 @@ import FoundationEssentials
 #else
 import Foundation
 #endif
+import SuiteKernel
 
 /// Where Save or Save As… goes: straight to a file, or to the save panel.
 public enum HaloSaveTarget: Equatable, Sendable {
@@ -79,6 +80,12 @@ extension HaloProject {
     /// "Untitled", "Saved", "Edited", or "Not saved" after a failed save.
     public var saveStatus: String {
         Self.words(for: session)
+    }
+
+    /// Why the last save failed while the work is still unsaved, for the status bar's EditorSaveStatus; nil
+    /// otherwise (a failed open leaves nothing unsaved, so it is not one).
+    public var failedSaveReason: String? {
+        if case .failed(let reason) = session.status { reason } else { nil }
     }
 
     /// The title bar's subtitle: "Edited" or "Not saved" while the work
