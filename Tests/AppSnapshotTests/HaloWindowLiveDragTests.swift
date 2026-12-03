@@ -5,10 +5,12 @@
 // tree (as LibraryLoupeGridButtonTests does) and sends it a mouse-down, 120
 // dragged events at 120 Hz and a mouse-up, as PhotoWindowStrokeTests does.
 // Spec, per drag: HaloWindow's body (a debug-only counter) runs at most 3
-// times, the viewer's drawn layers redraw as it goes, and the drag lands as
-// one undo step. "As it goes" is checked at every 20th sample, after a short
-// pause that lets the run loop turn: the drawn layers' body must have run
-// since the last check. That holds on any runner speed, unlike a lower bound
+// times, the viewer follows it as it goes, and the drag lands as one undo
+// step. "As it goes" is checked at every 20th sample, after a short pause
+// that lets the run loop turn: a viewer body must have run since the last
+// check. That is HaloLiveLayers' body for an inspector scrub, which redraws
+// the layers, and HaloLiftOffset's for a viewer drag, whose samples only move
+// the lifted layer. That holds on any runner speed, unlike a lower bound
 // on frames drawn in 120 Hz of wall-clock time. While Ball's X is scrubbed between its keys (which adds a
 // key), nothing else in the window moves, appears or goes until the release. Dragging Floor in the viewer
 // lands where the Model's own begin/move/end puts it; scrubbing X in the
@@ -52,7 +54,7 @@ extension BodyCountSuites {
             expected.endViewerDrag()
             let want = try #require(expected.viewerDrawList?.worldBox(of: Self.floor))
             let got = try #require(after.viewerDrawList?.worldBox(of: Self.floor))
-            let report = "VIEWER-DRAG samples=120@120Hz | window bodies \(runs.map(String.init) ?? "n/a"), drawn layers \(redrawn.map(String.init) ?? "n/a") (no draw at \(stalls.missed) of 6 checks), undo \(after.undoTitle ?? "nil") selected \(after.selectedLayerID ?? "nil"), Floor at \(got.x),\(got.y) (want \(want.x),\(want.y))"
+            let report = "VIEWER-DRAG samples=120@120Hz | window bodies \(runs.map(String.init) ?? "n/a"), viewer bodies \(redrawn.map(String.init) ?? "n/a") (no draw at \(stalls.missed) of 6 checks), undo \(after.undoTitle ?? "nil") selected \(after.selectedLayerID ?? "nil"), Floor at \(got.x),\(got.y) (want \(want.x),\(want.y))"
             print(report)
 
             if let runs { #expect(runs <= 3, "the window ran per drag sample: \(report)") }
@@ -88,16 +90,17 @@ extension BodyCountSuites {
             #expect(after.undoTitle == "Undo Change Position X", "\(report)")
         }
 
-        /// HaloLiveLayers' body runs so far; nil in release, which has no counter.
+        /// The viewer's body runs so far: HaloLiveLayers' plus HaloLiftOffset's, the only body a
+        /// lifted viewer drag's sample runs; nil in release, which has no counter.
         static func layerBodies() -> Int? {
             #if DEBUG
-            return HaloLiveLayers.bodyRuns
+            return HaloLiveLayers.bodyRuns + BodyTally.runs(of: HaloLiftOffsetBodies.self)
             #else
             return nil
             #endif
         }
 
-        /// Counts the checks at which HaloLiveLayers' body hadn't run since the
+        /// Counts the checks at which no viewer body had run since the
         /// one before (the first check compares with the drag's start); 0 in
         /// release, which has no counter.
         @MainActor struct Stalls {
@@ -128,7 +131,7 @@ extension BodyCountSuites {
             let redrawn = Self.layerBodies().map { $0 - (drawn ?? 0) }
 
             let moved = after.propertyRows.first { $0.property == .x }?.value
-            let report = "INSPECTOR-SCRUB samples=120@120Hz | window bodies \(runs.map(String.init) ?? "n/a"), drawn layers \(redrawn.map(String.init) ?? "n/a") (no draw at \(stalls.missed) of 6 checks), undo \(after.undoTitle ?? "nil"), X \(x) -> \(moved.map { "\($0)" } ?? "nil")"
+            let report = "INSPECTOR-SCRUB samples=120@120Hz | window bodies \(runs.map(String.init) ?? "n/a"), viewer bodies \(redrawn.map(String.init) ?? "n/a") (no draw at \(stalls.missed) of 6 checks), undo \(after.undoTitle ?? "nil"), X \(x) -> \(moved.map { "\($0)" } ?? "nil")"
             print(report)
 
             if let runs { #expect(runs <= 3, "the window ran per scrub sample: \(report)") }
