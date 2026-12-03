@@ -8,7 +8,9 @@
 // names (arrows, Home, End, Space, with no ⌘ or ⌃) go to the field and stop
 // there. Return is left alone, so a sheet's default button keeps it; the
 // field's own key press still opens its typing field on Return. `handle` is refreshed by every
-// ScrubField body, so a press reads the value the field shows now.
+// ScrubField body while the field holds the keys, so a press reads the value the field shows now, and is nil
+// otherwise: the closure holds the field, whose state holds this monitor, a cycle that kept the field's
+// callbacks, and through them its window's document, alive after the window closed.
 import AppKit
 
 @MainActor final class ScrubKeyMonitor {
@@ -18,8 +20,8 @@ import AppKit
         case type
     }
 
-    /// The field's own handling of `press`; true when it took the key.
-    var handle: @MainActor (Press) -> Bool = { _ in false }
+    /// The field's own handling of `press`, true when it took the key; nil while the field doesn't hold the keys.
+    var handle: (@MainActor (Press) -> Bool)?
     private var monitor: Any?
 
     /// Watches key-downs while `on`, else stops.
@@ -29,10 +31,12 @@ import AppKit
                 let press = Self.press(for: event.specialKey, characters: event.charactersIgnoringModifiers,
                                        flags: event.modifierFlags)
                 guard let press else { return event }
-                let taken = MainActor.assumeIsolated { self?.handle(press) ?? false }
+                let taken = MainActor.assumeIsolated { self?.handle?(press) ?? false }
                 return taken ? nil : event
             }
-        } else if !on, let monitor {
+        } else if !on {
+            handle = nil
+            guard let monitor else { return }
             NSEvent.removeMonitor(monitor)
             self.monitor = nil
         }
