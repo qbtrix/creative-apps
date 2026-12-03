@@ -29,7 +29,8 @@
 // Flare's hooks (`unsavedHooks`, buttons `flare.close.*`), so File > Close
 // (Command-W) and the close button ask Save, Don't Save or Cancel over an
 // edited animation; Open, Open Recent, Open Sample and New ask the same sheet
-// first (`replacing`, through `UnsavedGuard.proceed`). Save runs File > Save
+// first (`replacing`, through `UnsavedGuard.proceed`), and Quit asks it for
+// each edited window (FlareAppDelegate). Save runs File > Save
 // and lands only when the write landed and the workspace then reads clean, so
 // a cancelled Save panel or a failed write keeps the animation.
 import AppKit

@@ -17,6 +17,8 @@
 // `afterglow` commands on the active window's animation. The delegate is a
 // SuiteAppDelegate, so a Dock click with no window open opens one through
 // the window group's id (`.suiteReopenWindow`), and opened files reach the host.
+// Quit asks over each edited animation, window by window, through SuiteUI's
+// unsaved guard (`UnsavedGuard.terminateReply`); Cancel keeps the app open.
 import AppKit
 import FlareModel
 import SuiteModel
@@ -66,9 +68,14 @@ struct FlareApp: App {
     }
 }
 
-/// The suite's delegate (hand-offs, Dock reopen) that also starts watching the suite's recents once the app has launched.
+/// The suite's delegate (hand-offs, Dock reopen) that also starts watching the suite's recents once the app has
+/// launched, and asks Save, Don't Save or Cancel for each edited animation before Quit (SuiteUI's guard).
 @MainActor final class FlareAppDelegate: SuiteAppDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         Task { await FlareShell.bridge.watch() }
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        UnsavedGuard.terminateReply(sender)
     }
 }

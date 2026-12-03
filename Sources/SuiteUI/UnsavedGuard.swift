@@ -4,7 +4,8 @@
 // so a close (File > Close, Command-W, the close button) of a dirty window waits for a sheet: Save (Return),
 // Don't Save (Command-D) or Cancel (Escape). The window closes only after Don't Save or a save that landed; a
 // clean window closes at once, and a second close while the sheet is up adds no sheet. `proceed` asks the same
-// sheet before Open, New or Quit replaces the document. An NSAlert, since SwiftUI drops alert buttons' ids and
+// sheet before Open, New or Quit replaces the document; `quit` walks every guarded window for Quit, and
+// `terminateReply` is the app delegate's `applicationShouldTerminate` answer built on it. An NSAlert, since SwiftUI drops alert buttons' ids and
 // the journeys find them by `<prefix>.close.<answer>`. Design's and Photo's proven guard, now in one place.
 // `UnsavedHooks.ask` is the one seam between the decision and the sheet: the app never sets it (the real sheet);
 // a test sets a fake answerer, so the close and proceed rules run without a window server.
@@ -58,6 +59,25 @@ public enum UnsavedGuard {
         case .dontSave: return true
         case .cancel: return false
         }
+    }
+
+    /// Quit: asks each window the guard sits on (`.unsavedChangesGuard`) in turn, the same as `proceed`; true to
+    /// quit. Windows without the guard and clean ones go unasked; Cancel or a save that didn't land stops the walk.
+    @MainActor public static func quit(_ windows: [NSWindow]) async -> Bool {
+        for window in windows {
+            guard let proxy = window.delegate as? UnsavedGuardDelegate else { continue }
+            guard await proceed(proxy.hooks, in: window) else { return false }
+        }
+        return true
+    }
+
+    /// An app delegate's `applicationShouldTerminate` answer: now with no dirty guarded window, else later, once
+    /// `quit` has asked each one.
+    @MainActor public static func terminateReply(_ app: NSApplication) -> NSApplication.TerminateReply {
+        let dirty = app.windows.filter { ($0.delegate as? UnsavedGuardDelegate)?.hooks.isDirty() == true }
+        guard !dirty.isEmpty else { return .terminateNow }
+        Task { @MainActor in app.reply(toApplicationShouldTerminate: await quit(dirty)) }
+        return .terminateLater
     }
 
     /// True while `window` shows the unsaved sheet.

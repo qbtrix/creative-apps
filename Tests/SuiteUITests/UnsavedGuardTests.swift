@@ -2,7 +2,8 @@
 // modifier on an offscreen window with a fake document and a fake save. The close rules run through AppKit's
 // real close path with a scripted answerer in `UnsavedHooks.ask`, so they need no sheet: Cancel keeps the window;
 // Don't Save closes it; Save closes it only when the save lands; a clean window closes without asking; a second
-// close while asking asks nothing more. The alert's buttons (ids `<prefix>.close.<answer>`, titles, Return, Escape,
+// close while asking asks nothing more. Quit (`UnsavedGuard.quit`) asks each dirty guarded window in turn and
+// stops at Cancel or a failed save. The alert's buttons (ids `<prefix>.close.<answer>`, titles, Return, Escape,
 // Command-D) are read off the NSAlert the sheet shows. One thin test puts the real sheet up and cancels it.
 // The guard takes the window's delegate only once SwiftUI has built its view, a run-loop turn after the window is
 // shown, so `FakeDocument.window()` waits for that before any test closes it; a close sent sooner closes the
@@ -228,5 +229,45 @@ struct UnsavedGuardTests {
         #expect(await eventually { window.attachedSheet == nil }, "Cancel left the sheet up")
         #expect(window.isVisible && document.dirty && document.saves == 0)
     }
-}
 
+    @Test("Quit asks each dirty guarded window in turn and quits after Don't Save")
+    func quitAsksEachDirtyWindow() async throws {
+        let first = FakeDocument(), clean = FakeDocument(), second = FakeDocument()
+        first.answer = .dontSave
+        clean.answer = .cancel
+        clean.dirty = false
+        second.answer = .save
+        let windows = [try await first.window(), try await clean.window(), try await second.window()]
+        defer { windows.forEach { $0.close() } }
+        let plain = NSWindow(
+            contentRect: NSRect(x: -10_000, y: -10_000, width: 10, height: 10),
+            styleMask: [.titled], backing: .buffered, defer: false)
+        plain.isReleasedWhenClosed = false
+        #expect(await UnsavedGuard.quit(windows + [plain]), "Don't Save and a landed save stopped Quit")
+        #expect(first.asks == 1 && second.asks == 1 && second.saves == 1)
+        #expect(clean.asks == 0, "Quit asked about a clean window")
+    }
+
+    @Test("Cancel on any window stops Quit and asks no further window")
+    func quitCancelStops() async throws {
+        let first = FakeDocument(), second = FakeDocument()
+        first.answer = .cancel
+        second.answer = .dontSave
+        let windows = [try await first.window(), try await second.window()]
+        defer { windows.forEach { $0.close() } }
+        #expect(!(await UnsavedGuard.quit(windows)), "Cancel let the app quit")
+        #expect(first.asks == 1 && second.asks == 0)
+        #expect(first.dirty && second.dirty)
+    }
+
+    @Test("A failed save stops Quit")
+    func quitFailedSaveStops() async throws {
+        let document = FakeDocument()
+        document.answer = .save
+        document.saveLands = false
+        let window = try await document.window()
+        defer { window.close() }
+        #expect(!(await UnsavedGuard.quit([window])), "a failed save let the app quit")
+        #expect(document.saves == 1 && document.dirty)
+    }
+}
