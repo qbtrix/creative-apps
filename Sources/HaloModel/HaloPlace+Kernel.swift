@@ -141,7 +141,7 @@ extension HaloProject: PlacedImageTarget {
     /// Whether a file named like a format Place takes has bytes that sniff as none: a broken or mislabelled file.
     static func unreadable(name: String, base64: String) -> Bool {
         let ext = name.split(separator: ".").last.map { $0.lowercased() } ?? ""
-        guard name.contains("."), ["png", "jpg", "jpeg", "svg"].contains(ext), let data = Data(base64Encoded: base64),
+        guard name.contains("."), (PlacedFormat.allCases.map(\.rawValue) + ["jpg"]).contains(ext), let data = Data(base64Encoded: base64),
             data.count <= PlaceRules.maxBytes
         else { return false }
         return PlaceRules.format(of: data) == nil
