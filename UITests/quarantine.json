@@ -30,5 +30,16 @@
     "owner": "#5924",
     "reason": "Flaky on GitHub's runner after the window-leak fix (#6511): 122 window bodies against 120 in the full heavy pass (run 47027148175, step p95 4.9 s), 120 and a pass in the scoped run (47027153319) and alone on a Mac. #5924 owns the fix (split Library's window state). Renewed 12-03 to 12-10: checked on dev ddf349cc91, owner still open.",
     "expires": "2026-12-10"
+  },
+  {
+    "test": "AppSnapshotTests.SuiteGridSmallSnapshots/smallGridGolden",
+    "owner": "#6529",
+    "reason": "Quarantined by the fast lane: fails on dev at 1c9bfb6 (dev-red #6528) with no culprit to revert; #6529 owns the fix",
+    "expires": "2026-12-05",
+    "lane": {
+      "red": "#6528",
+      "range": "main..1c9bfb6",
+      "until": "2026-12-05T06:44:20Z"
+    }
   }
 ]
