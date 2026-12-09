@@ -10,7 +10,10 @@
 // step times, and an Option-drag of Rectangle 1 on `crowd` (copy-group #6198) in the same window,
 // Option held through `DesignModifiers.held` since a test's events can't hold it, must end as one copy. Before each drag the window settles until its body count stops
 // moving (BodyCountSuites' `settle(untilStable:)`), so the bodies counted are
-// the drag's alone, not the open's late layouts on a slow runner (#1974). Nested in BodyCountSuites, as every suite that reads a body
+// the drag's alone, not the open's late layouts on a slow runner (#1974). The first drag also waits
+// until the window's layout count stops moving: the layer tree lists crowd's frames one a frame after the
+// landing (DesignLayersPanel.layersPerFrame), work no body counter shows, and `bodies` holds the drag to
+// about one layout pass a step so a drag measured over other layout fails there, not only in the nightly. Nested in BodyCountSuites, as every suite that reads a body
 // counter is. `openCrowdLands` and `timing` also open crowd.design into an
 // empty window (files-history P4): the "Opening <name>…" note shows before the
 // file lands, and the main thread's longest run-loop pass (RenderStep.busy),
@@ -39,6 +42,9 @@ extension BodyCountSuites {
             // Copy-group: an Option-drag on 2,000 layers is a drag too, 3 editor runs at most.
             expectBodies(try await Self.optionDrag(), atMost: 3, target: 3)
             // OD-18: each of the 4 rows runs at the press and the release, not per sample. Target: 8.
+            // One layout pass a step and a few around the press and release (126 on a settled window); with
+            // the layer tree still listing frames under the drag it was 129 to 143 and the step p95 9 to 12 ms.
+            #expect(move.step.layouts <= move.step.steps + 8, "something else laid the window out during the drag: \(move.step)")
             #if DEBUG
             #expect(move.inspectorRuns <= 8, "inspector rows ran per drag sample: \(move.inspectorRuns), \(move.step)")
             #expect(marquee.inspectorRuns <= 8, "inspector rows ran per marquee sample: \(marquee.inspectorRuns), \(marquee.step)")
@@ -240,6 +246,9 @@ extension BodyCountSuites {
             let board = try #require(await w.element("suite.canvas.artboard"), "no artboard")
             let page = CGSize(width: 1440, height: 1024)
             // Rectangle 1 of Frame 1 sits at (12, 12, 16, 16) on the page.
+            // The layer tree lists crowd's 40 frames one a frame after the file lands, each its own layout
+            // pass the body counter never sees; a drag begun before it catches up times those row inserts.
+            try await w.settle(untilStable: { w.host.layouts })
             try await w.settle(untilStable: bodies)
             var rows = inspectorRuns
             let move = try await w.measure("design drag a shape", bodies: bodies) {
