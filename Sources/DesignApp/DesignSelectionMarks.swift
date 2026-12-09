@@ -33,9 +33,8 @@ struct DesignSelectionMarks: View {
         }
         // A hidden node, or one inside a hidden frame, is not on the canvas, so it has no outline.
         if model.hasMultipleSelection {
-            let ids = Set(model.selectedNodeIDs)
-            // One walk that skips hidden subtrees as selectionBounds does, so the hits' union is that box.
-            let hits = page.shownNodes(ids)
+            // The walk selectionBounds takes (a live marquee reads only its frame's children), so the hits' union is that box.
+            let hits = model.shownSelection(on: page)
             // Every hit's outline in one stroked path, not a view each: a marquee that grows by a
             // hundred layers changes one shape instead of inserting a hundred views (render contract rule 3).
             DesignSelectionBox.outlines(hits, zoom: zoom)
