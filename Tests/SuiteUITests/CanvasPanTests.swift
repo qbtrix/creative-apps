@@ -4,7 +4,8 @@
 // no pan scrolls past the scrollable area; and SuiteCanvasNavigating's
 // panStep, the same step as a vector; and that a text field on the canvas
 // keeps Space and the arrows (keysPan, read by CanvasViewport's key handler),
-// and that a Space tap with no pan reaches the host (spaceTap).
+// that a Space tap with no pan reaches the host (spaceTap), and that a tool
+// drag takes focus once, on its first sample (dragTakesFocus).
 // No SwiftUI rendering. macOS only.
 import AppKit
 import CoreGraphics
@@ -112,4 +113,11 @@ private let zoomedIn = CanvasLayout(
         .filter { !$0.isWhitespace }
     #expect(source.contains("iftap{_=onKey?(press)}"), "the key handler doesn't hand a tap to the host")
     #expect(source.contains("spacePanned=true"), "a pan doesn't mark the Space hold as a drag")
+}
+
+@Test func aToolDragTakesFocusOnlyOnItsFirstSampleAndOnlyWhenItLacksIt() {
+    #expect(CanvasLayout.dragTakesFocus(takesKeys: true, dragging: false, focused: false))
+    #expect(!CanvasLayout.dragTakesFocus(takesKeys: true, dragging: true, focused: false), "every sample rewrote focus (#6540)")
+    #expect(!CanvasLayout.dragTakesFocus(takesKeys: true, dragging: false, focused: true))
+    #expect(!CanvasLayout.dragTakesFocus(takesKeys: false, dragging: false, focused: false))
 }

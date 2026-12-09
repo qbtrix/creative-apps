@@ -158,6 +158,13 @@ public struct CanvasLayout: Equatable, Sendable {
         phase == .up && held && !panned
     }
 
+    /// Whether a tool drag sample takes the keys: only its first (`dragging` false) and only when the canvas
+    /// lacks them. Each focus write walks the window's responder tree, about a tenth of a marquee step on
+    /// a 2,000-layer document when it ran per sample (#6540).
+    public static func dragTakesFocus(takesKeys: Bool, dragging: Bool, focused: Bool) -> Bool {
+        takesKeys && !dragging && !focused
+    }
+
     /// Whether Space and the arrows pan the canvas while `firstResponder` has the keys: not while
     /// it takes typing (an inline text editor on the canvas), which keeps its spaces and caret (#4826).
     @MainActor public static func keysPan(firstResponder: NSResponder?) -> Bool {
@@ -450,7 +457,9 @@ public struct CanvasViewport<Content: View, Overlay: View>: View {
             .onChanged { value in
                 // A drag that starts with Space held is a pan; a tool drag under way keeps going.
                 guard panStart == nil, last != nil || !spaceHeld else { return }
-                if takesKeys { isFocused = true }
+                if CanvasLayout.dragTakesFocus(takesKeys: takesKeys, dragging: last != nil, focused: isFocused) {
+                    isFocused = true
+                }
                 let eventTime = ProcessInfo.processInfo.systemUptime
                 let point = layout.documentPoint(value.location)
                 onDrag?(last ?? layout.documentPoint(value.startLocation), point)
