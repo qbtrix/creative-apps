@@ -23,18 +23,18 @@ struct DesignSelectionMarks: View {
     /// The selection's probe (SuiteUI's ProbeElement): a clear box labelled "Selection", painting nothing.
     static let selectionID = "design.canvas.selection"
     let model: DesignWorkspace
-    let painted: [DesignPainted]
+    /// The page the marks sit on. Not its painted list: a marquee step would rebuild and re-diff all 2,000 of a crowd's.
+    let page: DesignPage
     let zoom: Double
 
     var body: some View {
-        if let entered = model.groupScope.path.last, let group = painted.first(where: { $0.node.id == entered })?.node {
+        if let entered = model.groupScope.path.last, let group = page.shownNodes([entered]).first {
             GroupScopeMark(rect: group.frame.cgRect, zoom: zoom)
         }
         // A hidden node, or one inside a hidden frame, is not on the canvas, so it has no outline.
         if model.hasMultipleSelection {
-            let ids = Set(model.selectedNodeIDs)
-            // Painted skips hidden subtrees as selectionBounds does, so the hits' union is that box, without a second walk.
-            let hits = Array(painted.lazy.filter { ids.contains($0.node.id) }.map(\.node))
+            // The walk selectionBounds takes (a live marquee reads only its frame's children), so the hits' union is that box.
+            let hits = model.shownSelection(on: page)
             // Every hit's outline in one stroked path, not a view each: a marquee that grows by a
             // hundred layers changes one shape instead of inserting a hundred views (render contract rule 3).
             DesignSelectionBox.outlines(hits, zoom: zoom)
@@ -45,7 +45,7 @@ struct DesignSelectionMarks: View {
                 }
                 ProbeElement(Self.selectionID, label: "Selection", rect: bounds.cgRect, zoom: usable(zoom), traits: .isImage)
             }
-        } else if let selected = painted.first(where: { $0.node.id == model.selectedNodeID })?.node,
+        } else if let id = model.selectedNodeID, let selected = page.shownNodes([id]).first,
                   selected.id != model.editingTextID {
             DesignSelectionBox(
                 rect: selected.frame, zoom: zoom, handles: model.showsSelectionHandles, degrees: selected.rotation, knob: true)

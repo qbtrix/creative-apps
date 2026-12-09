@@ -48,6 +48,8 @@ extension BodyCountSuites {
             #if DEBUG
             #expect(move.inspectorRuns <= 8, "inspector rows ran per drag sample: \(move.inspectorRuns), \(move.step)")
             #expect(marquee.inspectorRuns <= 8, "inspector rows ran per marquee sample: \(marquee.inspectorRuns), \(marquee.step)")
+            // A marquee leaves the page as it was: only the live marks follow it, never the canvas and its viewport.
+            #expect(marquee.canvasRuns <= 4, "the canvas body ran per marquee sample: \(marquee.canvasRuns), \(marquee.step)")
             #endif
         }
 
@@ -221,12 +223,23 @@ extension BodyCountSuites {
         struct Drag {
             let step: RenderStep
             let inspectorRuns: Int
+            /// DesignCanvas body runs over the drag (debug builds; 0 in release).
+            var canvasRuns = 0
         }
 
         /// The Opacity, Corners, Stroke and Fill rows' body runs so far.
         static var inspectorRuns: Int {
             DesignOpacityRow.bodyRuns + DesignCornersSection.bodyRuns + DesignInspectorStyle.bodyRuns
                 + DesignInspectorFill.bodyRuns
+        }
+
+        /// DesignCanvas's body runs so far; 0 in release, where no body counts.
+        static var canvasRuns: Int {
+            #if DEBUG
+            DesignCanvas.bodyRuns
+            #else
+            0
+            #endif
         }
 
         static func run() async throws -> (move: Drag, marquee: Drag) {
@@ -258,14 +271,16 @@ extension BodyCountSuites {
             // The page's bottom right corner holds no frame.
             try await w.settle(untilStable: bodies)
             rows = inspectorRuns
+            let canvas = canvasRuns
             let marquee = try await w.measure("design marquee select", bodies: bodies) {
                 try await w.drag(
                     from: w.point(CGPoint(x: 1420, y: 1010), on: page, in: board), by: CGVector(dx: -300, dy: 240))
             }
             let marqueeRows = inspectorRuns - rows
-            print("RENDER-BUDGET design inspector rows: drag \(moveRows) | marquee \(marqueeRows)")
+            let marqueeCanvas = canvasRuns - canvas
+            print("RENDER-BUDGET design inspector rows: drag \(moveRows) | marquee \(marqueeRows) | marquee canvas bodies \(marqueeCanvas)")
             #expect((move.bodies ?? 1) >= 1 && (marquee.bodies ?? 1) >= 1, "a drag never reached the canvas: \(move) \(marquee)")
-            return (Drag(step: move, inspectorRuns: moveRows), Drag(step: marquee, inspectorRuns: marqueeRows))
+            return (Drag(step: move, inspectorRuns: moveRows), Drag(step: marquee, inspectorRuns: marqueeRows, canvasRuns: marqueeCanvas))
         }
     }
 }

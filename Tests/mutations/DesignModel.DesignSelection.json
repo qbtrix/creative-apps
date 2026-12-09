@@ -16,15 +16,29 @@
   {
     "label": "a hidden layer widens the selection's bounds",
     "file": "Sources/DesignModel/DesignSelection.swift",
-    "find": "for node in nodes where !node.isHidden {",
-    "replace": "for node in nodes {",
+    "find": "for node in nodes where !node.isHidden && hits.count < ids.count {",
+    "replace": "for node in nodes where hits.count < ids.count {",
     "tests": "DesignMultiSelectTests.swift"
   },
   {
     "label": "a selected layer inside another is left out of the bounds",
     "file": "Sources/DesignModel/DesignSelection.swift",
-    "find": "                walk(node.children)\n            }\n        }\n        walk(page.nodes)",
-    "replace": "            }\n        }\n        walk(page.nodes)",
+    "find": "                walk(node.children)\n            }\n        }\n        walk(nodes)\n        return hits",
+    "replace": "            }\n        }\n        walk(nodes)\n        return hits",
     "tests": "DesignMultiSelectTests.swift"
+  },
+  {
+    "label": "a live marquee reads the whole page's top level, not its frame's children",
+    "file": "Sources/DesignModel/DesignSelection.swift",
+    "find": "let level = parent.map { page.shownNodes([$0]).first?.children ?? [] } ?? page.nodes",
+    "replace": "let level = page.nodes",
+    "tests": "DesignMarqueeExpansionTests.swift"
+  },
+  {
+    "label": "a live marquee's selection keeps only its first pick",
+    "file": "Sources/DesignModel/DesignSelection.swift",
+    "find": "return level.filter { !$0.isHidden && ids.contains($0.id) }",
+    "replace": "return Array(level.filter { !$0.isHidden && ids.contains($0.id) }.prefix(1))",
+    "tests": "DesignMarqueeExpansionTests.swift"
   }
 ]

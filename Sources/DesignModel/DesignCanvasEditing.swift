@@ -105,6 +105,8 @@ struct DesignGesture: Sendable, Equatable {
     var pressed: String?
     /// Whether any call left the start.
     var moved = false
+    /// Whether a marquee has opened its frame's Layers rows.
+    var opened = false
     /// The undo history at the start; a service step puts it back before it applies.
     var history = DesignHistory()
     /// The snap engine the press built (nil: no snapping), its build count, and the last step's guides.
@@ -260,7 +262,13 @@ extension DesignWorkspace {
             marquee = rect
             let found = services.marquee.layers(touching: rect, in: parent, on: page)
             selectedNodeIDs = SelectTool.box(selection, found: found, extending: false).ordered
-            expandAncestors(of: selectedNodeIDs, in: page.nodes)
+            // Every pick is a child of `parent` (MarqueeSelecting), so opening `parent` and its ancestors once
+            // shows their rows; walking the whole page each step was about 6% of a crowd marquee step (#5838).
+            if let parent, !found.isEmpty, !current.opened {
+                expandAncestors(of: parent, in: page.nodes)
+                expandedNodeIDs.insert(parent)
+                current.opened = true
+            }
         case .moveSeveral, .resizeSeveral, .optionCopy, .turn:
             applyStep(&current, delta: delta, modifiers: modifiers)
         case .draw(let kind):

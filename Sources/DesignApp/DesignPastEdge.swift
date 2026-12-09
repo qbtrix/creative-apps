@@ -7,14 +7,14 @@
 // surround all but vanishes (about 1.04:1), so each faded shape also gets a 1 pt outline and the
 // page's edge a 1 pt line just outside it, both in the canvas's own mark ink, SuiteColor.rulerTick
 // (the label color at 40%), which reads in Light and Dark. Draws nothing when every layer fits.
-// Takes no clicks.
+// Equatable on its page, zoom and text edit, so a marquee or hover step, which leaves the page as it was,
+// skips the body and its walk of every painted layer. Takes no clicks.
 import DesignModel
 import SuiteUI
 import SwiftUI
 
-struct DesignPastEdge: View {
+struct DesignPastEdge: View, Equatable {
     let page: DesignPage
-    let painted: [DesignPainted]
     let zoom: Double
     var editingTextID: String?
 
@@ -27,7 +27,7 @@ struct DesignPastEdge: View {
     }
 
     var body: some View {
-        let past = Self.layers(painted, on: page)
+        let past = Self.layers(page.painted, on: page)
         let scale = usable(zoom)
         let editing = editingTextID
         let zoomed = CGAffineTransform(scaleX: scale, y: scale)

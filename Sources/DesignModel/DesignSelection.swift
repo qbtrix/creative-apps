@@ -48,16 +48,17 @@ extension DesignWorkspace {
     /// skips hidden subtrees, however many layers are selected (the canvas reads it several times per drag sample).
     func selectionBounds(on page: DesignPage?) -> DesignRect? {
         guard let page, !selectedNodeIDs.isEmpty else { return nil }
-        let wanted = Set(selectedNodeIDs)
-        var frames: [DesignRect] = []
-        func walk(_ nodes: [DesignNode]) {
-            for node in nodes where !node.isHidden {
-                if wanted.contains(node.id) { frames.append(node.frame) }
-                walk(node.children)
-            }
-        }
-        walk(page.nodes)
-        return DesignRect.union(frames)
+        return DesignRect.union(shownSelection(on: page).map(\.frame))
+    }
+
+    /// The selected layers `page` shows, back to front. While a marquee is live every pick is a child of
+    /// its frame (MarqueeSelecting), so only that frame's children are read, not the whole page: the marks
+    /// and the size badge each ask per drag sample (#5838).
+    public func shownSelection(on page: DesignPage) -> [DesignNode] {
+        let ids = Set(selectedNodeIDs)
+        guard marquee != nil, case .marquee(let parent)? = gesture?.route else { return page.shownNodes(ids) }
+        let level = parent.map { page.shownNodes([$0]).first?.children ?? [] } ?? page.nodes
+        return level.filter { !$0.isHidden && ids.contains($0.id) }
     }
 
     /// Whether Shift-click can add node `id`: it is on the selected page and neither it nor a
@@ -117,5 +118,23 @@ extension DesignWorkspace {
         selection = next
         selection.anchor = selection.primary
         endEditRun()
+    }
+}
+
+extension DesignPage {
+    /// The layers among `ids` the canvas shows, back to front: one walk that skips hidden subtrees and
+    /// copies only the hits, so a marquee step on a 2,000-layer page costs a lookup per layer, not a copy each.
+    /// The walk stops once every id is found.
+    public func shownNodes(_ ids: Set<String>) -> [DesignNode] {
+        guard !ids.isEmpty else { return [] }
+        var hits: [DesignNode] = []
+        func walk(_ nodes: [DesignNode]) {
+            for node in nodes where !node.isHidden && hits.count < ids.count {
+                if ids.contains(node.id) { hits.append(node) }
+                walk(node.children)
+            }
+        }
+        walk(nodes)
+        return hits
     }
 }

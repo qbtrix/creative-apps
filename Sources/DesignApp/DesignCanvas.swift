@@ -20,6 +20,9 @@
 // selection's marks, the marquee and the feedback are drawn from the window's
 // DesignLiveDrag copy (`live.workspace ?? model`), so a sample redraws the
 // canvas without running the window (D0-8a); keys and text editing read `model`.
+// Those marks are DesignLiveMarks, their own views, and the page is painted from
+// `live.painted`, which a marquee's samples leave alone: a marquee step on 2,000
+// layers runs the marks' bodies, never this body and CanvasViewport (#5838).
 // While playing, that copy shows at the live drag box's `playingFrame`, so paint,
 // marks and hit-tests sample one tree. Space plays or pauses a document with keys.
 // The canvas lists itself in `suite.controls` as `design.canvas.page`
@@ -29,7 +32,7 @@ import DesignModel
 import SuiteUI
 import SwiftUI
 
-struct DesignCanvas: View {
+struct DesignCanvas: View, BodyCounted {
     let model: DesignWorkspace
     var zoom = 1.0
     /// The rect Zoom to Selection asks the canvas to show (page points); stored until CanvasViewport takes it.
@@ -39,9 +42,15 @@ struct DesignCanvas: View {
     var perform: DesignPerform = { _ in }
     /// The window's live drag box; nil when the canvas is hosted alone.
     @Environment(\.designLiveDrag) private var live
+    #if DEBUG
+    @Environment(\.bodyTally) private var bodyTally
+    #endif
 
     var body: some View {
-        let shown = Self.shown(live?.workspace ?? model, at: live?.playingFrame)
+        #if DEBUG
+        let _ = bodyTally.ran(Self.self)
+        #endif
+        let shown = Self.shown(live?.painted ?? model, at: live?.playingFrame)
         if let page = shown.shownPage {
             canvas(page, shown: shown)
         } else {
@@ -68,16 +77,15 @@ struct DesignCanvas: View {
     }
 
     /// `workspace` at the frame playback shows; itself when nothing plays.
-    nonisolated private static func shown(_ workspace: DesignWorkspace, at frame: Int?) -> DesignWorkspace {
+    nonisolated fileprivate static func shown(_ workspace: DesignWorkspace, at frame: Int?) -> DesignWorkspace {
         guard let frame else { return workspace }
         var copy = workspace
         copy.setPlayhead(frame)
         return copy
     }
 
-    /// `page` of `shown`, the live copy while a drag or scrub lasts and `model` otherwise.
+    /// `page` of `shown`, the painted copy while a drag or scrub lasts and `model` otherwise.
     private func canvas(_ page: DesignPage, shown: DesignWorkspace) -> some View {
-        let painted = page.painted
         let feedback = DesignCanvasFeedback(model: shown, zoom: zoom, perform: perform)
         return CanvasViewport(
             documentSize: CGSize(width: page.frameWidth, height: page.frameHeight), zoom: zoom,
@@ -88,17 +96,16 @@ struct DesignCanvas: View {
         ) {
             DesignPageArtwork(page: page, zoom: zoom, editingTextID: model.editingTextID, lift: shown.moveLift).equatable()
         } overlay: {
-            DesignPastEdge(page: page, painted: painted, zoom: zoom, editingTextID: model.editingTextID)
+            DesignPastEdge(page: page, zoom: zoom, editingTextID: model.editingTextID).equatable()
             DesignFrameLabels(labels: DesignFrameLabel.labels(on: page), zoom: zoom)
             DesignAgentGlow(step: shown.agentWork.lastStep, zoom: zoom) {
                 let ids = Set(shown.newestAgentLayers)
-                return painted.map(\.node).filter { ids.contains($0.id) }
+                return page.shownNodes(ids)
             }
             .equatable()
-            DesignSelectionMarks(model: shown, painted: painted, zoom: zoom)
-            if let marquee = shown.marquee { SelectBoxMark(rect: marquee.cgRect, zoom: zoom) }
+            DesignLiveMarks(shown: shown, zoom: zoom, perform: perform)
             DesignTextOverlay(model: model, zoom: zoom, perform: perform)
-            feedback
+            DesignLiveMarks(shown: shown, zoom: zoom, perform: perform, feedback: true)
         }
         .designPasteboardCommands(model, perform)
         // Listed under its DesignControlID; CanvasViewport keeps its own `suite.canvas` identifier.
@@ -127,6 +134,27 @@ struct DesignCanvas: View {
         guard let tool = DesignTool.picked(byTyped: press.characters) else { return .ignored }
         perform(.tool(tool))
         return .handled
+    }
+}
+
+/// The marks that follow a drag sample by sample, drawn from the live copy (`shown`, the canvas's copy,
+/// when nothing is live): the selection's marks and the marquee, or with `feedback` the tool feedback.
+/// Views of their own, so a marquee step, which changes only these, runs their bodies and not the canvas's.
+private struct DesignLiveMarks: View {
+    let shown: DesignWorkspace
+    let zoom: Double
+    let perform: DesignPerform
+    var feedback = false
+    @Environment(\.designLiveDrag) private var live
+
+    var body: some View {
+        let now = live?.workspace.map { DesignCanvas.shown($0, at: live?.playingFrame) } ?? shown
+        if feedback {
+            DesignCanvasFeedback(model: now, zoom: zoom, perform: perform)
+        } else {
+            if let page = now.shownPage { DesignSelectionMarks(model: now, page: page, zoom: zoom) }
+            if let marquee = now.marquee { SelectBoxMark(rect: marquee.cgRect, zoom: zoom) }
+        }
     }
 }
 
