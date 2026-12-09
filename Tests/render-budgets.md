@@ -185,6 +185,7 @@ process:
 | Check | How | Fails when |
 |---|---|---|
 | step p95 | the `suite.perf` samples the gesture added (event to the turn that showed it) | over 33 ms (16 ms, the render contract's hard line, for a gesture that passes `budget: Health.realTimeBudget`: Design's `option-move`) |
+| commit p95 | next to the steps, `<series>.commit` (UpdateWork): each step's handler to the Core Animation commit that shows it, layout included, summing only the run loop's observer passes up to the first beforeWaiting or exit pass, so XCUITest's queries between passes don't count | over 16 ms (target 8 ms); a series with no `.commit` twin reports none |
 | main thread | `/usr/bin/sample <pid> 3` during the gesture, `scripts/sample-surfaces` | over 20% of main-thread samples under `IOSurfaceCreate` / `SurfacePool::alloc` |
 | hang | an XCUITest window query right after | no answer within 2 s |
 | idle CPU | 3 s after, CPU over two 1 s windows (`ps -o time=`) | both over 10% |
@@ -195,7 +196,9 @@ writes the 8K photo (7680 x 4320) Photo opens. Pan and zoom have no
 `suite.perf` series, so their round trips (which include XCUITest's own
 overhead) are recorded, not gated. Canvas drags in every app gate on their
 `canvas-drag` samples, which `.suiteProbes()` turns on by installing the
-viewport's canvas probe; the line also names the five slowest steps
+viewport's canvas probe. Sliders (and the Frame Ruler) gate on their app-side
+`<series>.work` samples, timed from the handler, because their round trip
+counts XCUITest's own queries queued in front of it; the line also names the five slowest steps
 (`step:ms`), so a p95 reads as a few spikes or as every step. Pinch isn't driven: XCUITest on macOS can't make a
 magnify gesture, so ⌘= / ⌘− stand in. Photo runs with Metal on and off
 (`-suite.rendering gpu|cpu`); Design and Flare have no switch. The journeys

@@ -3,7 +3,8 @@
 // fits above the Dock) and
 // drives, about 3 s each: a drag across the middle of the stage
 // (`suite.canvas`, CanvasViewport), then with Ball selected from its timeline
-// track the Rotation bar in the inspector (`flare.inspector.rotation`), a
+// track the Rotation bar in the inspector (`flare.inspector.rotation`, its
+// app-side `bar-slider.work`), a
 // scroll-wheel pan at zoom, and
 // ⌘= / ⌘− zoom steps. Flare has no View > Rendering switch, so it runs once.
 // Every gesture goes through Journey.health (Journey+Health.swift): step p95,
@@ -31,7 +32,7 @@ final class FlareRealPerfJourneyTests: XCTestCase {
         if ball.waitForExistence(timeout: 10) { ball.click() } else { XCTFail("no Ball track in the timeline") }
         let rotation = flare.element("flare.inspector.rotation")
         if rotation.waitForExistence(timeout: 10) {
-            flare.health("rotation", pid: pid, series: "bar-slider") { flare.scrub(rotation); return [] }
+            flare.health("rotation", pid: pid, series: "bar-slider.work") { flare.scrub(rotation); return [] }
         } else {
             XCTFail("no flare.inspector.rotation with Ball selected")
         }

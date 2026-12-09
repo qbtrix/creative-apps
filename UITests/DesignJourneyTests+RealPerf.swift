@@ -5,7 +5,7 @@
 // (page points through `suite.canvas.artboard`, as DesignPerfCanvasJourneyTests
 // maps them), the same drag with Option held (a copy follows the pointer,
 // the copy-group lift, held to the 16 ms hard line), the Opacity bar of
-// Frame 36's Text, a scroll-wheel pan at zoom, and ⌘= / ⌘− zoom steps. Design has no View > Rendering switch, so it
+// Frame 36's Text (its app-side `bar-slider.work`), a scroll-wheel pan at zoom, and ⌘= / ⌘− zoom steps. Design has no View > Rendering switch, so it
 // runs once. Every gesture goes through Journey.health (Journey+Health.swift):
 // step p95, main-thread surface allocation, the accessibility answer and idle
 // CPU. `testAnimated` opens `animated` (animated(500): 500 keyed rectangles, the live-doc hero's budget
@@ -53,7 +53,7 @@ final class DesignRealPerfJourneyTests: XCTestCase {
         design.clickDesignLayer("design.layer.node-1800")
         let opacity = design.element("suite.inspector").descendants(matching: .any)["design.inspector.opacity"].firstMatch
         if opacity.waitForExistence(timeout: 10) {
-            design.health("opacity", pid: pid, series: "bar-slider") { design.scrub(opacity); return [] }
+            design.health("opacity", pid: pid, series: "bar-slider.work") { design.scrub(opacity); return [] }
         } else {
             XCTFail("no design.inspector.opacity with Frame 36's Text selected")
         }

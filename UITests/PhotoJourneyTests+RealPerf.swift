@@ -54,7 +54,7 @@ final class PhotoRealPerfJourneyTests: XCTestCase {
             let slider = photo.app.sliders[title]
             guard slider.waitForExistence(timeout: 10) else { XCTFail("no \(title) slider"); continue }
             photo.reveal(slider)
-            photo.health("\(backend) \(label)", pid: pid, series: "bar-slider") { photo.scrub(slider); return [] }
+            photo.health("\(backend) \(label)", pid: pid, series: "bar-slider.work") { photo.scrub(slider); return [] }
             photo.press(character: "z", .command)
         }
 
@@ -137,7 +137,7 @@ final class PhotoRealPerfJourneyTests: XCTestCase {
         guard size.waitForExistence(timeout: 10) else { return XCTFail("\(backend): Return added no text layer (no photo.text.size)") }
         photo.reveal(size)
         let from = size.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-        photo.health("\(backend) text size", pid: pid, series: "exact-field") {
+        photo.health("\(backend) text size", pid: pid, series: "exact-field.work") {
             for dx: CGFloat in [300, -300] {
                 from.click(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: dx, dy: 0)),
                            withVelocity: XCUIGestureVelocity(400), thenHoldForDuration: 0.05)
