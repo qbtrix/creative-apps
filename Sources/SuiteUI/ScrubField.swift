@@ -27,7 +27,8 @@
 // typing changes nothing, and a typed number commits even when it matches the
 // opening text (NumericInput.committed). Under a probe host a drag reports
 // series `exact-field` on the field and `bar-slider` on the bar, and a bar's
-// key step `slider-key` (ScrubProbe). Both looks are a real slider to
+// key step `slider-key` (ScrubProbe), each with its app-side `.work` and
+// `.commit` series timed from the handler (UpdateWork). Both looks are a real slider to
 // VoiceOver and XCUI (an accessibility representation): XCUI reads the number,
 // VoiceOver hears the row's text with its unit spelled out, and increment and
 // decrement step as the arrows do; while typing it is the text field, and a
@@ -298,11 +299,12 @@ public struct ScrubField: View {
                     anchor = (track.position(value), CGFloat(origin), multiplier)
                 }
                 guard let anchor else { return }
-                let eventTime = NSApp.currentEvent?.timestamp ?? ProcessInfo.processInfo.systemUptime
+                let start = ProcessInfo.processInfo.systemUptime
+                let eventTime = NSApp.currentEvent?.timestamp ?? start
                 let changed = set(position: ScrubValue.dragged(
                     from: anchor.position, by: Double(drag.translation.width - anchor.x), step: track.step,
                     multiplier: multiplier, in: track.positions))
-                if changed { report(eventTime, series: ScrubProbe.dragSeries(isBar: bar != nil)) }
+                if changed { probe?.report(ScrubProbe.dragSeries(isBar: bar != nil), eventTime: eventTime, start: start) }
             }
             .onEnded { _ in
                 if anchor == nil { beginTyping() } else if ends.released() { onEnd() }
@@ -337,10 +339,11 @@ public struct ScrubField: View {
             return true
         }
         guard bar != nil || (key != .home && key != .end) else { return false }
-        let eventTime = NSApp.currentEvent?.timestamp ?? ProcessInfo.processInfo.systemUptime
+        let start = ProcessInfo.processInfo.systemUptime
+        let eventTime = NSApp.currentEvent?.timestamp ?? start
         let changed = set(position: ScrubValue.pressed(
             key, from: track.position(value), shift: shift, option: option, on: track))
-        if changed && bar != nil { report(eventTime, series: ScrubProbe.keySeries) }
+        if changed && bar != nil { probe?.report(ScrubProbe.keySeries, eventTime: eventTime, start: start) }
         if ends.stepped() { onEnd() }
         return true
     }
@@ -360,15 +363,6 @@ public struct ScrubField: View {
         if anchor != nil, !ends.isOpen { _ = ends.changed() }
         onChange(next)
         return true
-    }
-
-    /// A drag or key sample on `series`, shown by the next main-actor turn
-    /// after the change (the host's update has run by then).
-    private func report(_ eventTime: Double, series: String) {
-        guard let probe else { return }
-        Task { @MainActor in
-            probe.record(ScrubProbe.sample(series, eventTime: eventTime, shownAt: ProcessInfo.processInfo.systemUptime))
-        }
     }
 
     /// Asks for the keyboard until the typing field has it; a request made as it
@@ -459,6 +453,15 @@ struct ScrubProbe: Sendable {
 
     static func sample(_ series: String = fieldSeries, eventTime: Double, shownAt: Double) -> ProbeSample {
         ProbeSample(series: series, eventTime: eventTime, shownAt: shownAt)
+    }
+
+    /// A drag or key step on `series`: the round trip from the event to the next main-actor turn after the change
+    /// (the host's update has run by then), and the step's app-side work from its handler's `start` (UpdateWork).
+    @MainActor func report(_ series: String, eventTime: Double, start: Double) {
+        UpdateWork.record(series, start: start, into: record)
+        Task { @MainActor in
+            record(Self.sample(series, eventTime: eventTime, shownAt: ProcessInfo.processInfo.systemUptime))
+        }
     }
 }
 

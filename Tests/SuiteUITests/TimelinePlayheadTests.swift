@@ -3,7 +3,7 @@
 // lane, grabs it and one 9 pt off doesn't, nor one on a key at the playhead;
 // the pill grabs too. A drag that
 // stays on one frame sends one onScrub, and none at the playhead's own frame;
-// each send records one `ruler-scrub` probe sample.
+// each send records one `ruler-scrub` probe sample, with its `.work` and `.commit`.
 // The pill reads the playhead in the host's unit. Lanes outside the work
 // area dim from the inset to its first tick and from its last tick to the
 // end; no work area, or one over every frame, dims nothing. A row partly in
@@ -60,11 +60,12 @@ import Testing
         var samples: [ProbeSample] = []
         let probe = CanvasProbe { samples.append($0) }
         for frame in [0, 1, 1, 2] { sender.scrub(frame, from: 0, to: { _ in }, probe: probe) }
-        for _ in 0..<200 where samples.count < 4 { try await Task.sleep(for: .milliseconds(5)) }
-        let work = UpdateWork.series(TimelineRuler.scrubSeries)
+        for _ in 0..<200 where samples.count < 6 { try await Task.sleep(for: .milliseconds(5)) }
+        let work = UpdateWork.series(TimelineRuler.scrubSeries), commit = UpdateWork.commitSeries(TimelineRuler.scrubSeries)
         #expect(samples.filter { $0.series == TimelineRuler.scrubSeries }.count == 2)
         #expect(samples.filter { $0.series == work }.count == 2)
-        #expect(samples.count == 4)
+        #expect(samples.filter { $0.series == commit }.count == 2)
+        #expect(samples.count == 6)
         #expect(samples.allSatisfy { $0.shownAt >= $0.eventTime })
     }
 
