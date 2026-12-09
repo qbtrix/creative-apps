@@ -9,6 +9,12 @@
 //     series that recorded no step fails (the gesture timed nothing); a
 //     gesture with no series (scroll, zoom keys) reports each XCUITest call's
 //     round trip, which carries XCUITest's own overhead, so it isn't gated.
+//     A slider or ruler gates its app-side `.work` series (UpdateWork), not
+//     the round trip, which counts XCUITest's own queries in front of it.
+//   - commit: next to the steps, the app-side `<series>.commit` samples, from
+//     each step's handler to the Core Animation commit that shows it (layout
+//     included), p95 against `commitBudget` with `commitTarget` reported. A
+//     series with no `.commit` twin (no UpdateWork) reports none.
 //   - hang: a window query through XCUITest (the accessibility path) timed
 //     right after the gesture; over `hangLimit` seconds fails.
 //   - surfaces and idle, from outside the process: macOS sandboxes the test
@@ -37,6 +43,9 @@ enum Health {
     /// The render contract's hard line (rules 3 and 6) for a drag step on a real-size document;
     /// a gesture that holds it passes `budget: Health.realTimeBudget` to `health`.
     static let realTimeBudget = 16.0
+    /// A step's handler to its Core Animation commit (`<series>.commit`), in the perf runs only (#6462).
+    static let commitBudget = 16.0
+    static let commitTarget = 8.0
     static let idleLimit = 10.0       // percent CPU
     static let idleWait = 3.0         // seconds after the gesture
     static let hangLimit = 2.0        // seconds for an accessibility answer
@@ -88,6 +97,8 @@ extension Journey {
     func health(_ label: String, pid: pid_t, series: String?, budget: Double = Health.stepBudget,
                 gesture: () -> [Double]) -> String {
         let before = series.map { probeSamples($0).count } ?? 0
+        let commit = series.map { ($0.hasSuffix(".work") ? String($0.dropLast(5)) : $0) + ".commit" }
+        let commitsBefore = commit.map { probeSamples($0).count } ?? 0
         let inbox = FileManager.default.temporaryDirectory.appending(path: "realperf")
         try? FileManager.default.createDirectory(at: inbox, withIntermediateDirectories: true)
         let id = "\(name)-\(slug(label))-\(UUID().uuidString.prefix(8))"
@@ -142,6 +153,17 @@ extension Journey {
             // A gesture that records no step timed nothing; a missed press must not pass as fast (#6373).
             XCTAssertFalse(steps.isEmpty, "\(label): the gesture recorded no \(series) step, so it timed nothing")
             if let p95 { XCTAssertLessThanOrEqual(p95, budget, "\(label): step p95 \(Int(p95)) ms over \(Int(budget)) ms") }
+            if let commit {
+                let commits = probeSamples(commit).dropFirst(commitsBefore).map { ($0.shownAt - $0.eventTime) * 1000 }
+                let commitP95 = Self.p95(commits)
+                parts.insert(String(format: "%@ p95 %@ ms (target %.0f, budget %.0f)", commit,
+                                    commitP95.map { String(format: "%.1f", $0) } ?? "n/a", Health.commitTarget,
+                                    Health.commitBudget), at: 1)
+                if let commitP95 {
+                    XCTAssertLessThanOrEqual(commitP95, Health.commitBudget,
+                                             "\(label): \(commit) p95 \(Int(commitP95)) ms over \(Int(Health.commitBudget)) ms")
+                }
+            }
         } else {
             let p95 = Self.p95(roundTrips.map { $0 * 1000 })
             parts.insert(String(format: "steps %d round-trip p95 %@ ms (report-only)", roundTrips.count,
