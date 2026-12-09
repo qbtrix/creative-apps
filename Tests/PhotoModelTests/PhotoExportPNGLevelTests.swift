@@ -1,6 +1,6 @@
-// PhotoExportPNGLevelTests.swift: a headless PNG export is written at deflate level 1 (core's level 6 was most of a
-// scale-2 export's time, creative-core #728) and stays lossless. Saves keep level 6; the byte-for-byte .ora and
-// sample tests pin that side. Runs on Linux and macOS.
+// PhotoExportPNGLevelTests.swift: a headless PNG export is written at deflate level 1 (level 6 was most of a
+// scale-2 export's time, quality gate #5834) and stays lossless. On Linux the bytes are core's level-1 PNG; on
+// macOS the system's zlib writes them (PhotoPNGWriteTests), smaller at 6 than at 1. Runs on Linux and macOS.
 import CoreRaster
 import Foundation
 import PhotoModel
@@ -16,8 +16,8 @@ import Testing
         let data = try #require(try PhotoHeadless(workspace: workspace).export("png", options: .object([:])).first?.data)
         let decoded = try PhotoHeadless.codec.decode(data, longestSide: nil)
         #expect(decoded.rgba8 == bytes)
-        let buffer = try PixelBuffer(rgba8: decoded.rgba8, width: width, height: height)
-        #expect(data == (try PNG.write(buffer, level: 1)))
-        #expect(data != (try PNG.write(buffer, level: 6)))
+        let image = DecodedImage(rgba8: bytes, width: width, height: height)
+        #expect(data == (try CoreRasterImageCodec(pngLevel: 1).encode(image, as: .png, quality: 1)))
+        #expect(data != (try CoreRasterImageCodec(pngLevel: 6).encode(image, as: .png, quality: 1)))
     }
 }

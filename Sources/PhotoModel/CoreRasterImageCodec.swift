@@ -6,8 +6,9 @@
 // SystemImageDecoder as stored (the same 8-bit values, scaled on the GPU), because the Swift reader takes seconds
 // on a camera-size layer (quality gate #5833). A PNG with an ICC profile (a Display P3 export) and any other file
 // (HEIC, TIFF, a PSD's composite) go there colour matched to sRGB, so one picture lands the same in any container.
-// On Darwin a PNG is written from the image's own straight rows, deflated by the system's zlib (the Swift Deflate
-// took seconds per layer on a 3000 x 2000 save).
+// On Darwin a PNG, saved or exported, is written from the image's own straight rows, deflated by the system's zlib
+// in bands across the cores (the Swift Deflate took seconds per layer on a 3000 x 2000 save and most of a
+// scale-2 export, quality gate #5834).
 // On Linux that decoder reads nothing; `readExtensions` says which this platform reads. Linux-safe.
 #if canImport(FoundationEssentials)
 import FoundationEssentials
@@ -15,7 +16,7 @@ import FoundationEssentials
 import Foundation
 #endif
 #if canImport(Darwin)
-import Foundation // NSData's system zlib, for the PNG writer
+import zlib // the system's deflate, for the PNG writer
 #endif
 import CoreRaster
 import SuiteImaging
@@ -23,7 +24,7 @@ import SuiteModel
 
 /// PNG and JPEG through CoreRaster; HEIC, TIFF and PSD through the system on macOS.
 public struct CoreRasterImageCodec: PhotoImageCodec {
-    /// Core's deflate level for PNG writes. Saves keep 6, so a saved file stays byte for byte; exports pass 1.
+    /// The deflate level for PNG writes: 6 for a save, 1 for an export (bigger by a few percent, several times faster).
     public let pngLevel: Int
     public init(pngLevel: Int = 6) { self.pngLevel = pngLevel }
 
@@ -51,7 +52,7 @@ public struct CoreRasterImageCodec: PhotoImageCodec {
     }
 
     public func encode(_ image: DecodedImage, as format: ImageFormat, quality: Double) throws -> Data {
-        if format == .png, let png = Self.systemPNG(image) { return png }
+        if format == .png, let png = Self.systemPNG(image, level: pngLevel) { return png }
         return try encode(buffer: PixelBuffer(rgba8: image.rgba8, width: image.width, height: image.height), as: format, quality: quality)
     }
 
@@ -60,6 +61,9 @@ public struct CoreRasterImageCodec: PhotoImageCodec {
         switch format {
         case .jpeg: return try JPEG.write(buffer, quality: Int((min(max(quality, 0), 1) * 100).rounded()))
         case .png:
+            if let png = Self.systemPNG(DecodedImage(rgba8: try buffer.rgba8(), width: buffer.width, height: buffer.height), level: pngLevel) {
+                return png
+            }
             do { return try PNG.write(buffer, level: pngLevel) } catch CodecError.unsupported { return try Self.writePNG(buffer) }
         }
     }
@@ -101,31 +105,40 @@ public struct CoreRasterImageCodec: PhotoImageCodec {
         return Data(out)
     }
 
-    /// `image`'s own straight 8-bit rows as an RGBA PNG (filter 0, one IDAT), deflated by the system's zlib
-    /// (Foundation, level 5), many times faster than the Swift Deflate on a camera-size layer; nil off Darwin or when
-    /// the system can't compress, so the caller writes it in Swift.
-    static func systemPNG(_ image: DecodedImage) -> Data? {
+    /// `image`'s own straight 8-bit rows as an RGBA PNG (the Sub filter, one IDAT), deflated by the system's zlib
+    /// at `level`. The rows are cut into bands of about `bandBytes`, each deflated on its own core as a raw block run
+    /// that ends on a byte (a sync flush), and the runs joined are one zlib stream (RFC 1951 blocks don't care who
+    /// wrote them), so a camera-size export costs one band's time per core instead of the whole image on one. The
+    /// bands depend on the size alone, so the bytes are the same on any machine. nil off Darwin or when zlib
+    /// refuses, so the caller writes it in Swift.
+    static func systemPNG(_ image: DecodedImage, level: Int) -> Data? {
         #if canImport(Darwin)
         let stride = image.width * 4
         guard image.width > 0, image.height > 0, image.width <= PNG.maxSide, image.height <= PNG.maxSide,
               image.rgba8.count == stride * image.height else { return nil }
-        var raw = Data(capacity: image.height * (stride + 1))
-        for y in 0..<image.height {
-            raw.append(0)
-            raw.append(contentsOf: image.rgba8[(y * stride)..<((y + 1) * stride)])
+        let rows = max(bandBytes / (stride + 1), 1), bands = (image.height + rows - 1) / rows
+        let done = try? PhotoLayerComposite.inParallel(bands) { band -> (deflated: [UInt8], adler: UInt, count: Int)? in
+            let first = band * rows, last = min(first + rows, image.height)
+            return deflatedBand(image.rgba8, rows: first..<last, stride: stride, level: level, finish: band == bands - 1)
         }
-        guard let deflated = try? (raw as NSData).compressed(using: .zlib) as Data else { return nil }
-        // zlib's wrapper (RFC 1950): CMF/FLG for a 32 KiB window at the default level, then Adler-32.
+        guard let done, done.count == bands else { return nil }
+        var adler = zlib.adler32(0, nil, 0)
+        // zlib's wrapper (RFC 1950): CMF/FLG for a 32 KiB window, the bands, then the Adler-32 of every filtered row.
         var stream = Data([0x78, 0x9C])
-        stream.append(deflated)
-        stream.append(contentsOf: bigEndian(Int(adler32(raw))))
+        for band in done {
+            guard let band else { return nil }
+            stream.append(contentsOf: band.deflated)
+            adler = adler32_combine(adler, band.adler, band.count)
+        }
+        stream.append(contentsOf: bigEndian(Int(adler)))
         var out = Data(signature)
         func chunk(_ type: String, _ body: Data) {
             var typed = Data(type.utf8)
             typed.append(body)
+            let crc = typed.withUnsafeBytes { zlib.crc32(0, $0.bindMemory(to: UInt8.self).baseAddress, uInt($0.count)) }
             out.append(contentsOf: bigEndian(body.count))
             out.append(typed)
-            out.append(contentsOf: bigEndian(Int(crc32(typed))))
+            out.append(contentsOf: bigEndian(Int(crc)))
         }
         chunk("IHDR", Data(bigEndian(image.width) + bigEndian(image.height) + [8, 6, 0, 0, 0]))
         chunk("IDAT", stream)
@@ -136,19 +149,49 @@ public struct CoreRasterImageCodec: PhotoImageCodec {
         #endif
     }
 
-    /// The Adler-32 of `data` (RFC 1950), summed in blocks short enough that neither sum overflows.
-    static func adler32(_ data: Data) -> UInt32 {
-        var a: UInt32 = 1, b: UInt32 = 0
-        data.withUnsafeBytes { (bytes: UnsafeRawBufferPointer) in
-            var at = 0
-            while at < bytes.count {
-                let end = min(at + 5552, bytes.count)
-                for i in at..<end { a &+= UInt32(bytes[i]); b &+= a }
-                (a, b, at) = (a % 65521, b % 65521, end)
+    /// About how many filtered bytes one band holds: big enough that starting each band without the rows above it
+    /// costs next to nothing, small enough that a camera-size image fills every core.
+    public static let bandBytes = 4 << 20
+
+    #if canImport(Darwin)
+    /// Rows `rows` of `rgba8` with the Sub filter (each byte less the one a pixel to its left, which needs no other
+    /// row, so a band stands alone), deflated raw; the last band ends the stream, the others end on a byte. Also
+    /// the Adler-32 and length of the filtered bytes, for the caller to combine. nil when zlib refuses.
+    static func deflatedBand(_ rgba8: [UInt8], rows: Range<Int>, stride: Int, level: Int, finish: Bool)
+        -> (deflated: [UInt8], adler: UInt, count: Int)? {
+        var raw = [UInt8](repeating: 0, count: rows.count * (stride + 1))
+        rgba8.withUnsafeBufferPointer { source in
+            raw.withUnsafeMutableBufferPointer { filtered in
+                var to = 0
+                for y in rows {
+                    let from = y * stride
+                    filtered[to] = 1
+                    for x in 0..<min(4, stride) { filtered[to + 1 + x] = source[from + x] }
+                    for x in 4..<max(stride, 4) { filtered[to + 1 + x] = source[from + x] &- source[from + x - 4] }
+                    to += stride + 1
+                }
             }
         }
-        return b << 16 | a
+        var z = z_stream()
+        guard deflateInit2_(&z, Int32(min(max(level, 1), 9)), Z_DEFLATED, -15, 8, Z_DEFAULT_STRATEGY, ZLIB_VERSION,
+                            Int32(MemoryLayout<z_stream>.size)) == Z_OK else { return nil }
+        defer { deflateEnd(&z) }
+        var out = [UInt8](repeating: 0, count: Int(deflateBound(&z, uLong(raw.count))) + 64)
+        let (status, left, pending) = raw.withUnsafeMutableBufferPointer { input in
+            out.withUnsafeMutableBufferPointer { output in
+                z.next_in = input.baseAddress
+                z.avail_in = uInt(input.count)
+                z.next_out = output.baseAddress
+                z.avail_out = uInt(output.count)
+                let status = deflate(&z, finish ? Z_FINISH : Z_SYNC_FLUSH)
+                return (status, Int(z.avail_out), Int(z.avail_in))
+            }
+        }
+        guard status == (finish ? Z_STREAM_END : Z_OK), pending == 0, left > 0 else { return nil }
+        out.removeLast(left)
+        return (out, raw.withUnsafeBufferPointer { zlib.adler32(zlib.adler32(0, nil, 0), $0.baseAddress, uInt($0.count)) }, raw.count)
     }
+    #endif
 
     /// An 8-bit RGB or RGBA, non-interlaced PNG; `CodecError` for anything else or a broken file.
     static func readPNG(_ data: Data) throws -> PixelBuffer {

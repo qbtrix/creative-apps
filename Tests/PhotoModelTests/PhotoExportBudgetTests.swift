@@ -3,8 +3,9 @@
 // export-pack.md). The whole headless export the CLI runs
 // (`PhotoHeadless.export`: render, resample, encode), timed once per case on
 // photo-like pixels at the audit's sizes: 6000 x 4000 at 1x and at long edge
-// 2048, a 4:5 crop of it at 1080 x 1350 (RJ-P01), and 4032 x 3024 at Pixels
-// 1080 x 810 and at scale 2 (8064 x 6048 PNG). Gated in a release build,
+// 2048 as JPEG, at 1x and at scale 2 (12000 x 8000) as PNG, a 4:5 crop of it
+// at 1080 x 1350 (RJ-P01), and 4032 x 3024 at Pixels 1080 x 810 and at scale 2
+// (8064 x 6048 PNG). Gated in a release build,
 // reported in debug. The cases live in PhotoBudgetTests, so the gate skips
 // them with its perf list (Tests/perf-suites.txt) and perf-nightly runs them.
 import Foundation
@@ -33,8 +34,11 @@ extension PhotoBudgetTests {
                    options: #"{"size":{"pixels":[1080,1350]},"quality":0.85}"#, crop45: true, budget: .milliseconds(1500)),
         ExportCase(name: "4032x3024 jpeg 1080x810", width: 4032, height: 3024, format: "jpeg",
                    options: #"{"size":{"pixels":[1080,810]}}"#, crop45: false, budget: .milliseconds(1500)),
+        ExportCase(name: "6000x4000 png 1x", width: 6000, height: 4000, format: "png", options: "{}", crop45: false, budget: .seconds(2)),
+        ExportCase(name: "6000x4000 png scale 2", width: 6000, height: 4000, format: "png",
+                   options: #"{"size":{"scale":2}}"#, crop45: false, budget: .seconds(9)),
         ExportCase(name: "4032x3024 png scale 2", width: 4032, height: 3024, format: "png",
-                   options: #"{"size":{"scale":2}}"#, crop45: false, budget: .seconds(6)),
+                   options: #"{"size":{"scale":2}}"#, crop45: false, budget: .seconds(4)),
     ]
 
     @Test(arguments: PhotoBudgetTests.exportCases)
