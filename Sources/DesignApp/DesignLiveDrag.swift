@@ -4,8 +4,10 @@
 // wrote the workspace per pointer sample ran the window per sample. Instead the
 // press goes to the workspace (the selection shows at once), or to the copy
 // alone when it shows nothing (a quiet press, #6281), and the later
-// samples go here, to a copy of it (DesignLiveEdit) that only DesignCanvas
-// reads: `live.workspace ?? model`. The inspector reads `scrubbed`, the copy
+// samples go here, to a copy of it (DesignLiveEdit) that only the canvas
+// reads: DesignLiveMarks draws `live.workspace ?? model`, DesignCanvas paints
+// `painted`, the same copy except that a marquee's samples leave it (they
+// select, never move the page), so a marquee step skips the canvas body. The inspector reads `scrubbed`, the copy
 // only a scrub's values set (a style row's, the Rotation bar's or a fill editor
 // drag), so a canvas drag never reruns the Opacity, Corners, Stroke and Fill
 // rows per sample (each walks every layer for its lock help, 2,000 on `crowd`).
@@ -43,6 +45,10 @@ import SwiftUI
 
     /// The copy the canvas draws while a drag or scrub lasts; nil with none live.
     var workspace: DesignWorkspace? { edit.workspace }
+    /// The copy DesignCanvas paints the page from: `workspace`, except that a marquee's samples, which
+    /// select and leave the page as it was, don't move it. So a marquee step runs only the live marks
+    /// (DesignLiveMarks), never the canvas body and its viewport (#5838).
+    private(set) var painted: DesignWorkspace?
     /// The copy the inspector shows: a scrub's alone. A canvas sample never sets it, so a drag doesn't run
     /// and lay out the inspector per pointer sample (the rows show the workspace until mouse-up).
     private(set) var scrubbed: DesignWorkspace?
@@ -53,6 +59,7 @@ import SwiftUI
     func begin(from model: DesignWorkspace) {
         isLanding = false
         edit.begin(from: model)
+        painted = edit.workspace
         if scrubbed != nil { scrubbed = nil }
     }
 
@@ -60,30 +67,35 @@ import SwiftUI
     func begin(from pressed: DesignWorkspace, replaying start: DesignPoint, modifiers: DesignModifiers) {
         isLanding = false
         edit.begin(from: pressed, replaying: start, modifiers: modifiers)
+        painted = edit.workspace
         if scrubbed != nil { scrubbed = nil }
     }
 
     /// One pointer sample, run on the copy only.
     func sample(from start: DesignPoint, to end: DesignPoint, modifiers: DesignModifiers) {
         edit.sample(from: start, to: end, modifiers: modifiers)
+        if edit.workspace?.marquee == nil { painted = edit.workspace }
     }
 
     /// One value of an inspector scrub, shown on the copy only.
     func preview(_ change: DesignStyleChange) {
         edit.preview(change)
         scrubbed = edit.workspace
+        painted = scrubbed
     }
 
     /// One fill editor intent of a drag, run on the copy only.
     func preview(_ intent: GradientIntent) {
         edit.preview(intent)
         scrubbed = edit.workspace
+        painted = scrubbed
     }
 
     /// One value of a transform scrub, shown on the copy only.
     func preview(_ intent: TransformIntent) {
         edit.preview(intent)
         scrubbed = edit.workspace
+        painted = scrubbed
     }
 
     /// Replays the last sample or value into `model` as one step; a refused value's reason. The
@@ -98,6 +110,7 @@ import SwiftUI
     func clear() {
         isLanding = false
         edit = DesignLiveEdit()
+        painted = nil
         // Only a scrub set it, so a canvas drag's clear doesn't wake the rows that read it.
         if scrubbed != nil { scrubbed = nil }
     }
