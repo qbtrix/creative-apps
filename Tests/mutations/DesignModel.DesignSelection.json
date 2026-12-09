@@ -23,8 +23,8 @@
   {
     "label": "a selected layer inside another is left out of the bounds",
     "file": "Sources/DesignModel/DesignSelection.swift",
-    "find": "                walk(node.children)\n            }\n        }\n        walk(page.nodes)",
-    "replace": "            }\n        }\n        walk(page.nodes)",
+    "find": "                walk(node.children)\n            }\n        }\n        walk(nodes)\n        return hits",
+    "replace": "            }\n        }\n        walk(nodes)\n        return hits",
     "tests": "DesignMultiSelectTests.swift"
   }
 ]
