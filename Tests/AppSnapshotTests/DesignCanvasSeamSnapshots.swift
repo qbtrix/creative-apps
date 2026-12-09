@@ -56,7 +56,7 @@ import Testing
         let page = try #require(model.selectedPage)
         for scheme in [ColorScheme.light, .dark] {
             let marks = ZStack(alignment: .topLeading) {
-                DesignSelectionMarks(model: model, painted: page.painted, zoom: 1)
+                DesignSelectionMarks(model: model, page: page, zoom: 1)
             }
             let image = try #require(render(marks, scheme: scheme))
             for x in [150, 200, 250, 350, 400, 450] {

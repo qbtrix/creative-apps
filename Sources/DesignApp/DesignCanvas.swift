@@ -77,7 +77,6 @@ struct DesignCanvas: View {
 
     /// `page` of `shown`, the live copy while a drag or scrub lasts and `model` otherwise.
     private func canvas(_ page: DesignPage, shown: DesignWorkspace) -> some View {
-        let painted = page.painted
         let feedback = DesignCanvasFeedback(model: shown, zoom: zoom, perform: perform)
         return CanvasViewport(
             documentSize: CGSize(width: page.frameWidth, height: page.frameHeight), zoom: zoom,
@@ -88,14 +87,14 @@ struct DesignCanvas: View {
         ) {
             DesignPageArtwork(page: page, zoom: zoom, editingTextID: model.editingTextID, lift: shown.moveLift).equatable()
         } overlay: {
-            DesignPastEdge(page: page, painted: painted, zoom: zoom, editingTextID: model.editingTextID)
+            DesignPastEdge(page: page, zoom: zoom, editingTextID: model.editingTextID).equatable()
             DesignFrameLabels(labels: DesignFrameLabel.labels(on: page), zoom: zoom)
             DesignAgentGlow(step: shown.agentWork.lastStep, zoom: zoom) {
                 let ids = Set(shown.newestAgentLayers)
-                return painted.map(\.node).filter { ids.contains($0.id) }
+                return page.shownNodes(ids)
             }
             .equatable()
-            DesignSelectionMarks(model: shown, painted: painted, zoom: zoom)
+            DesignSelectionMarks(model: shown, page: page, zoom: zoom)
             if let marquee = shown.marquee { SelectBoxMark(rect: marquee.cgRect, zoom: zoom) }
             DesignTextOverlay(model: model, zoom: zoom, perform: perform)
             feedback

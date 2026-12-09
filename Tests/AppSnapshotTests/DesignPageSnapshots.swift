@@ -138,7 +138,7 @@ private struct PastEdgeSample: View {
         DesignArtwork(painted: painted, zoom: Self.zoom)
             .frame(width: page.frameWidth * Self.zoom, height: page.frameHeight * Self.zoom)
             .clipped()
-            .overlay { DesignPastEdge(page: page, painted: painted, zoom: Self.zoom) }
+            .overlay { DesignPastEdge(page: page, zoom: Self.zoom) }
             .padding(.leading, Self.origin)
             .padding(.top, Self.origin)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

@@ -48,16 +48,7 @@ extension DesignWorkspace {
     /// skips hidden subtrees, however many layers are selected (the canvas reads it several times per drag sample).
     func selectionBounds(on page: DesignPage?) -> DesignRect? {
         guard let page, !selectedNodeIDs.isEmpty else { return nil }
-        let wanted = Set(selectedNodeIDs)
-        var frames: [DesignRect] = []
-        func walk(_ nodes: [DesignNode]) {
-            for node in nodes where !node.isHidden {
-                if wanted.contains(node.id) { frames.append(node.frame) }
-                walk(node.children)
-            }
-        }
-        walk(page.nodes)
-        return DesignRect.union(frames)
+        return DesignRect.union(page.shownNodes(Set(selectedNodeIDs)).map(\.frame))
     }
 
     /// Whether Shift-click can add node `id`: it is on the selected page and neither it nor a
@@ -117,5 +108,22 @@ extension DesignWorkspace {
         selection = next
         selection.anchor = selection.primary
         endEditRun()
+    }
+}
+
+extension DesignPage {
+    /// The layers among `ids` the canvas shows, back to front: one walk that skips hidden subtrees and
+    /// copies only the hits, so a marquee step on a 2,000-layer page costs a lookup per layer, not a copy each.
+    public func shownNodes(_ ids: Set<String>) -> [DesignNode] {
+        guard !ids.isEmpty else { return [] }
+        var hits: [DesignNode] = []
+        func walk(_ nodes: [DesignNode]) {
+            for node in nodes where !node.isHidden {
+                if ids.contains(node.id) { hits.append(node) }
+                walk(node.children)
+            }
+        }
+        walk(nodes)
+        return hits
     }
 }

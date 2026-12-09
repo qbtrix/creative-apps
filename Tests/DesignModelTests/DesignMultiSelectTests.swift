@@ -170,3 +170,15 @@ private func threeRectangles() -> DesignWorkspace {
     try workspace.setExpanded(frame, false)
     #expect(workspace.selectedNodeIDs == [frame])
 }
+
+@Test func shownNodesKeepsPaintOrderAndSkipsHiddenLayers() throws {
+    var workspace = threeRectangles()
+    try workspace.select(["node-2", "node-3", "node-4"])
+    try workspace.setNodeHidden("node-3", true)
+    let page = try #require(workspace.selectedPage)
+    // Asked out of order, answered back to front; the hidden one and an unknown id give nothing.
+    #expect(page.shownNodes(["node-4", "node-3", "node-2", "nope"]).map(\.id) == ["node-2", "node-4"])
+    #expect(page.shownNodes([]).isEmpty)
+    // The box spans the shown ones only.
+    #expect(workspace.selectionBounds == rc(100, 100, 800, 200))
+}
