@@ -1,6 +1,7 @@
 // PhotoPNGWriteTests.swift (quality gate #5833): the PNG `CoreRasterImageCodec` writes for every saved layer,
 // merged image and export. Its rows are the image's own straight 8-bit values, so a translucent pixel at any alpha
-// reads back unchanged, and core's PNG reader takes the file. The save-time budget for a 3000 x 2000 layer lives
+// reads back unchanged, and core's PNG reader takes the file. On macOS a picture taller than one band is deflated
+// in several, joined into one stream (quality gate #5834): it reads back whole through both readers. The save-time budget for a 3000 x 2000 layer lives
 // in PhotoPNGWriteBudgetTests (Tests/perf-suites.txt). Runs on Linux and macOS.
 #if canImport(FoundationEssentials)
 import FoundationEssentials
@@ -36,5 +37,18 @@ import Testing
         let png = try CoreRasterImageCodec().encode(Self.everyAlpha, as: .png, quality: 1)
         let buffer = try PNG.read(png)
         #expect(buffer.width == 256 && buffer.height == 4)
+    }
+
+    /// 1200 x 1000 is two bands on macOS (`CoreRasterImageCodec.bandBytes`); the second starts mid-picture.
+    @Test(arguments: [1, 6]) func aPictureOfSeveralBandsReadsBackWhole(level: Int) throws {
+        let (width, height) = (1200, 1000)
+        #expect(height * (width * 4 + 1) > CoreRasterImageCodec.bandBytes)
+        let bytes = PhotoBudgetTests.photoLike(width, height)
+        let codec = CoreRasterImageCodec(pngLevel: level)
+        let png = try codec.encode(DecodedImage(rgba8: bytes, width: width, height: height), as: .png, quality: 1)
+        #expect(try PNG.read(png).rgba8() == bytes)
+        #expect(try codec.decode(png, longestSide: nil).rgba8 == bytes)
+        // An export hands the encoder core's buffer; it writes the same file.
+        #expect(try codec.encode(buffer: PixelBuffer(rgba8: bytes, width: width, height: height), as: .png, quality: 1) == png)
     }
 }

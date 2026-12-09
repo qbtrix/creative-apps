@@ -47,5 +47,26 @@
     "find": "if kind == .jpeg, let source {",
     "replace": "if kind == .jpeg, let source, false {",
     "tests": "PhotoHeadlessMetadataTests"
+  },
+  {
+    "label": "aPictureOfSeveralBandsReadsBackWhole: every band ends the deflate stream, so a reader stops after the first (#5834)",
+    "file": "Sources/PhotoModel/CoreRasterImageCodec.swift",
+    "find": "finish: band == bands - 1)",
+    "replace": "finish: true)",
+    "tests": "PhotoPNGWriteTests"
+  },
+  {
+    "label": "aPictureOfSeveralBandsReadsBackWhole: the rows are Sub filtered but marked unfiltered (#5834)",
+    "file": "Sources/PhotoModel/CoreRasterImageCodec.swift",
+    "find": "filtered[to] = 1",
+    "replace": "filtered[to] = 0",
+    "tests": "PhotoPNGWriteTests"
+  },
+  {
+    "label": "aPictureOfSeveralBandsReadsBackWhole: the stream's Adler-32 is the last band's alone (#5834)",
+    "file": "Sources/PhotoModel/CoreRasterImageCodec.swift",
+    "find": "adler = adler32_combine(adler, band.adler, band.count)",
+    "replace": "adler = band.adler",
+    "tests": "PhotoPNGWriteTests"
   }
 ]
